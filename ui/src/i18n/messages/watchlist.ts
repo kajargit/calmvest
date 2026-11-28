@@ -1,0 +1,41 @@
+const et = {
+  title: 'Jälgimisloend',
+  description: 'Aktsiad, mida jälgid. Vali aktsia, et näha hinda, näitajaid ja analüüsi.',
+  addPlaceholder: 'Lisa ticker (nt AAPL, TSM1T.TL, VWCE.DE, WISE.L)',
+  addFailed: 'Lisamine ebaõnnestus',
+  empty: 'Jälgimisloend on tühi.',
+  company: 'Ettevõte',
+  currentPrice: 'Hetke hind',
+  change: 'Muutus',
+  openDetail: 'Ava {ticker} detailvaade',
+  manage: 'Halda',
+  feedTitle: 'Jälgimisloendi uudisvoog',
+  feedDescription: 'Viimase 3 päeva uudised kõigilt jälgitavatelt aktsiatelt.',
+  tickerFilter: 'Ticker:',
+  loadingNews: 'Laadin uudiseid...',
+  newsFailed: 'Uudiste laadimine ebaõnnestus.',
+  noNews: 'Uudiseid ei leitud.',
+  today: 'Täna',
+}
+
+const en: typeof et = {
+  title: 'Watchlist',
+  description: 'Stocks you follow. Choose a stock to see its price, metrics and analysis.',
+  addPlaceholder: 'Add a ticker (e.g. AAPL, TSM1T.TL, VWCE.DE, WISE.L)',
+  addFailed: 'Adding failed',
+  empty: 'The watchlist is empty.',
+  company: 'Company',
+  currentPrice: 'Current price',
+  change: 'Change',
+  openDetail: 'Open {ticker} details',
+  manage: 'Manage',
+  feedTitle: 'Watchlist news feed',
+  feedDescription: 'News from the last 3 days for all stocks you follow.',
+  tickerFilter: 'Ticker:',
+  loadingNews: 'Loading news...',
+  newsFailed: 'Failed to load news.',
+  noNews: 'No news found.',
+  today: 'Today',
+}
+
+export default { et, en }

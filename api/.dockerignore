@@ -1,0 +1,13 @@
+.venv
+__pycache__
+*.pyc
+.git
+.gitignore
+.env
+.env.*
+portfolio.json
+watchlist.json
+metals.json
+Dockerfile
+.dockerignore
+README.md

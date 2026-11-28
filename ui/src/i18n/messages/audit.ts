@@ -1,0 +1,51 @@
+const et = {
+  events: {
+    settings_changed: 'Limiidid muudetud',
+    kill_switch_on: 'Hädapidur sisse',
+    kill_switch_off: 'Hädapidur vabastatud',
+    strategy_changed: 'Strateegia muudetud',
+    strategy_suggested: 'AI soovitus koostatud',
+    proposal_created: 'Ettepanek tehtud',
+    proposal_rejected: 'Ettepanek tagasi lükatud',
+    order_submitted: 'Order saadetud',
+    confirm_blocked: 'Kinnitamine blokeeritud',
+  },
+  loadFailed: 'Logi laadimine ebaõnnestus',
+  amount: 'Summa korraga: {from} → {to}',
+  targets: 'Sihtjaotus: {from} → {to}',
+  sourceAi: 'Allikas: AI soovitus',
+  blocked: 'blokeeritud',
+  title: 'Logi',
+  intro: 'Kõik agendi limiitide, strateegia, hädapiduri, ettepanekute ja orderite sündmused. Ainult lugemiseks.',
+  empty: 'Logi on tühi.',
+  time: 'Aeg',
+  event: 'Sündmus',
+  change: 'Muutus',
+}
+
+const en: typeof et = {
+  events: {
+    settings_changed: 'Limits changed',
+    kill_switch_on: 'Kill switch on',
+    kill_switch_off: 'Kill switch released',
+    strategy_changed: 'Strategy changed',
+    strategy_suggested: 'AI suggestion created',
+    proposal_created: 'Proposal made',
+    proposal_rejected: 'Proposal rejected',
+    order_submitted: 'Order sent',
+    confirm_blocked: 'Confirmation blocked',
+  },
+  loadFailed: 'Failed to load the log',
+  amount: 'Amount per proposal: {from} → {to}',
+  targets: 'Target allocation: {from} → {to}',
+  sourceAi: 'Source: AI suggestion',
+  blocked: 'blocked',
+  title: 'Log',
+  intro: 'All agent events for limits, strategy, kill switch, proposals and orders. Read only.',
+  empty: 'The log is empty.',
+  time: 'Time',
+  event: 'Event',
+  change: 'Change',
+}
+
+export default { et, en }

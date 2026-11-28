@@ -1,0 +1,43 @@
+# Claude Code
+.claude/
+CLAUDE.md
+tasks/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Data files (local persistence)
+data/
+api/watchlist.json
+api/portfolio.json
+api/metals.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.uv/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+dist/
+*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
