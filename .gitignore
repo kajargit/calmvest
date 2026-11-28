@@ -10,9 +10,6 @@ tasks/
 
 # Data files (local persistence)
 data/
-api/watchlist.json
-api/portfolio.json
-api/metals.json
 
 # Python
 __pycache__/

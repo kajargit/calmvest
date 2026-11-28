@@ -24,10 +24,12 @@ Estonian.
 
 ## Requirements
 
-- [Docker](https://docs.docker.com/get-docker/) with Docker Compose
-- A [Finnhub](https://finnhub.io/register) API key (free tier is enough)
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose 2.24 or newer
+- A [Finnhub](https://finnhub.io/register) API key (free tier is enough) for US stock data
 - An [Anthropic](https://console.anthropic.com) API key — **paid**: AI features call the Claude API and you are
   billed by Anthropic for usage
+
+Both keys are entered in the app (**Settings**), not in a file. Baltic and Xetra tickers work without a Finnhub key.
 - Optional, for the agent: an Interactive Brokers account with a paper trading account and
   [IB Gateway](https://www.interactivebrokers.com/en/trading/ibgateway-stable.php)
 
@@ -36,39 +38,45 @@ Estonian.
 ```bash
 git clone <repository-url> calmvest
 cd calmvest
-cp .env.example .env
-```
-
-Open `.env` and fill in `FINNHUB_API_KEY` and `ANTHROPIC_API_KEY`. The other values have working defaults.
-
-```bash
 docker compose up -d --build
 ```
 
-Open <http://localhost:3000>. On the first start the page shows **Create your account**: choose a username,
-password and language. Calmvest supports **one user per installation**; after the account exists, the page
-shows the normal sign-in.
+No `.env` file is needed: Docker Compose has defaults for every server setting (see *Configuration*).
 
-The database is created automatically in `./data/calmvest.db` and updated on every start.
+1. Open <http://localhost:3000>. On the first start the page shows **Create your account**: choose a username,
+   password and language. Calmvest supports **one user per installation**; after the account exists, the page
+   shows the normal sign-in.
+2. After the account is created, **Settings** opens. Under **API keys**, add the Finnhub and Anthropic keys
+   (**Add key…**, confirm with your password). Each key is checked right after saving.
+3. Optional: set up the investment agent (see *Investment agent*).
+
+The database is created automatically in `./data/calmvest.db` and updated on every start. If a feature needs a key
+that is missing, a notice with **Open Settings** appears at the top of the page.
 
 ## Configuration
 
-All settings are in `.env` (see `.env.example`). The API refuses to start if a required value is missing or still
-contains the `your_...` placeholder, and lists everything that is missing.
+**In the app (Settings):** Finnhub and Anthropic API keys, the IBKR connection and automatic agent proposals.
+They belong to your user and are stored in the database. Saving a key or the IBKR connection asks for your
+password, and every change is recorded in the settings log. After saving, a key is never shown again, only its last
+four characters.
 
-| Variable | Required | Default in example | Meaning |
-|---|---|---|---|
-| `FINNHUB_API_KEY` | yes | — | Market data |
-| `ANTHROPIC_API_KEY` | yes | — | AI features (paid) |
-| `SESSION_COOKIE_SECURE` | yes | `false` | `true` when served over HTTPS, `false` for `http://localhost` |
-| `DATABASE_URL` | yes | `sqlite:///../data/calmvest.db` | Only for local development; Docker Compose uses `/data/calmvest.db` |
-| `IB_TRADING_MODE` | yes | `paper` | Only `paper` is allowed |
-| `AGENT_SCHEDULER_ENABLED` | yes | `true` | `true`: automatic agent proposal every 7 days while a market is open |
-| `AGENT_MAX_TOTAL_EUR` | yes | `10000` | Server cap for the agent’s total budget |
-| `AGENT_MAX_MONTHLY_EUR` | yes | `1000` | Server cap for monthly purchases |
-| `AGENT_MAX_TRADE_EUR` | yes | `500` | Server cap for a single order |
-| `UI_PORT` | no | `3000` | Host port of the web UI |
-| `API_PORT` | no | `8090` | Host port of the API |
+> The keys are stored in `./data/calmvest.db` as plain text. Treat the database file and its backups like a
+> password file.
+
+**Server settings (`.env`):** only limits that must not be changeable from the browser. With Docker Compose the
+file is optional; create it from `.env.example` only to change a default. For development without Docker every
+value is required: the API refuses to start and lists everything that is missing.
+
+| Variable | Docker default | Meaning |
+|---|---|---|
+| `SESSION_COOKIE_SECURE` | `false` | `true` when served over HTTPS, `false` for `http://localhost` |
+| `IB_TRADING_MODE` | `paper` | Only `paper` is allowed |
+| `AGENT_MAX_TOTAL_EUR` | `10000` | Server cap for the agent’s total budget |
+| `AGENT_MAX_MONTHLY_EUR` | `1000` | Server cap for monthly purchases |
+| `AGENT_MAX_TRADE_EUR` | `500` | Server cap for a single order |
+| `UI_PORT` | `3000` | Host port of the web UI |
+| `API_PORT` | `8090` | Host port of the API |
+| `DATABASE_URL` | set by Compose | Only for development without Docker: `sqlite:///../data/calmvest.db` |
 
 The agent limits you set in the UI can never exceed these caps.
 
@@ -86,27 +94,25 @@ nothing is sent to IBKR until you press **Confirm and send order**.
    - Socket port **4002** (paper default)
    - Connections from Docker do not come from localhost: if the agent reports that IB Gateway is not responding,
      add the Docker host address to **Trusted IPs** or turn off **Allow connections from localhost only**
-4. **Connect the account to your user** (replace the username and account ID):
-
-   ```bash
-   docker compose exec api uv run python manage.py broker-connect <username> \
-     --host host.docker.internal --port 4002 --client-id 1 --account DU1234567
-   docker compose exec api uv run python manage.py ib-check <username>
-   ```
-
-5. In the UI, open **Agent → Limits**, set the limits and release the kill switch, then choose a target allocation
-   in **Agent → Strategy**.
+4. **Connect IBKR** in **Settings → IBKR connection**: host `host.docker.internal` (Docker) or `127.0.0.1`
+   (development without Docker), port `4002`, client ID `1`, your `DU…` account ID. **Save and check** asks for
+   your password and then tests the connection; the status shows *Connected*, *Not responding* or *Wrong account*.
+5. Open **Agent → Limits**, set the limits and release the kill switch, then choose a target allocation in
+   **Agent → Strategy**.
+6. Optional: turn on **Settings → Automatic proposals**. The agent then makes a proposal every 7 days while a
+   market is open. It is off by default, and every order still needs your confirmation.
 
 Markets: funds as UCITS ETFs on Xetra in EUR (for example `VWCE.DE`) and single US stocks in USD. EU retail
 investors cannot buy US-registered ETFs (KID/PRIIPs rule), so the agent blocks them.
 
 ## Data, backups and updates
 
-- All data is in `./data/calmvest.db` (SQLite). Back it up by copying the file while the containers are stopped:
+- All data is in `./data/calmvest.db` (SQLite), including your API keys. Back it up by copying the file. Stop the
+  containers first, so the copy is not taken in the middle of a write:
 
   ```bash
   docker compose stop
-  cp data/calmvest.db data/calmvest.backup.db
+  cp data/calmvest.db data/calmvest.backup.db      # Windows cmd: copy data\calmvest.db data\calmvest.backup.db
   docker compose start
   ```
 
@@ -123,11 +129,13 @@ investors cannot buy US-registered ETFs (KID/PRIIPs rule), so the agent blocks t
 
 | Symptom | Fix |
 |---|---|
-| API container exits with `Missing required settings: ...` | Fill in the listed values in `.env`, then `docker compose up -d` |
+| API exits with `Missing required settings: ...` (without Docker) | Fill in the listed values in `.env` |
+| `docker compose` rejects `env_file` / `required` | Update Docker Compose to 2.24 or newer |
 | Port 3000 or 8090 already in use | Set `UI_PORT` / `API_PORT` in `.env` |
 | “Cannot connect to the server” on the sign-in page | Check `docker compose ps` and `docker compose logs api` |
-| AI features fail | Check that the Anthropic key is valid and the account has credit |
-| Agent: “Broker not connected” | Run `broker-connect` (see above) |
+| Notice “… API key is missing” | **Open Settings** and add the key |
+| “Anthropic rejected the key” / AI features fail | **Check** the key in Settings; the Anthropic account needs credit |
+| Agent: “Broker not connected” | **Settings → IBKR connection** (see *Investment agent*) |
 | Agent: “IB Gateway is not responding” | Gateway running and logged in, API settings above, port 4002 |
 | Order rejected with a KID message | US ETFs are not available to EU retail investors; use UCITS ETFs |
 
@@ -138,7 +146,7 @@ Logs: `docker compose logs -f api`.
 Requirements: Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node.js 22+.
 
 ```bash
-cp .env.example .env            # fill in the keys
+cp .env.example .env            # Windows cmd: copy .env.example .env
 
 cd api
 uv run --env-file ../.env alembic upgrade head
@@ -149,6 +157,16 @@ cd ../ui
 npm install
 npm run dev                                               # http://localhost:5180
 npm run build                                             # type check + production build
+```
+
+API keys are added in the app (Settings), as with Docker. In **Settings → IBKR connection** use host `127.0.0.1`.
+
+Command line tools for diagnostics (in `api/`; with Docker run them as `docker compose exec api uv run python manage.py ...`):
+
+```bash
+uv run --env-file ../.env python manage.py create-user <username>    # alternative to the setup page
+uv run --env-file ../.env python manage.py ib-check <username>       # test the IBKR connection, read only
+uv run --env-file ../.env python manage.py broker-connect <username> --host 127.0.0.1 --port 4002 --client-id 1 --account DU1234567
 ```
 
 Project layout:
@@ -177,9 +195,9 @@ See ei ole investeerimisnõu.
 **Kiire algus**
 
 1. `git clone <repository-url> calmvest && cd calmvest`
-2. `cp .env.example .env` ja täida `FINNHUB_API_KEY` (tasuta) ning `ANTHROPIC_API_KEY` (tasuline)
-3. `docker compose up -d --build`
-4. Ava <http://localhost:3000> ja loo konto. Paigalduse kohta on üks kasutaja.
+2. `docker compose up -d --build` (`.env` faili pole vaja)
+3. Ava <http://localhost:3000> ja loo konto. Paigalduse kohta on üks kasutaja.
+4. Avaneb **Seaded**: lisa Finnhubi (tasuta) ja Anthropicu (tasuline) API võti. Võtmed hoitakse andmebaasis.
 
-Agendi seadistus (IB Gateway: **IB API**, Paper Trading, Read-Only API maha, port 4002, `broker-connect`) on
-kirjas ülal jaotises *Investment agent*. Seadistuste tabel on jaotises *Configuration*.
+Agendi jaoks seadista IB Gateway (**IB API**, Paper Trading, Read-Only API maha, port 4002) ja ühenda konto
+vaates **Seaded → IBKR ühendus**. Täpsemalt jaotises *Investment agent*, serveri seaded jaotises *Configuration*.
