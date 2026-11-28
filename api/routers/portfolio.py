@@ -4,7 +4,9 @@ from sqlalchemy.orm import Session
 from db import get_db
 from db_models import MetalEntry, PortfolioEntry, User
 from routers.auth import current_user
-from services import yfinance_service, claude_service, pricing
+from routers.settings import provider_clients
+from services import yfinance_service, pricing
+from services.api_keys import ProviderClients
 from models import PortfolioItem, PortfolioPosition
 from services.messages import http_error
 
@@ -29,7 +31,9 @@ def _forex_rates(data: list[PortfolioEntry]) -> dict[str, float | None]:
 
 
 @router.get("", response_model=list[PortfolioPosition])
-def get_portfolio(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def get_portfolio(
+    user: User = Depends(current_user), db: Session = Depends(get_db), clients: ProviderClients = Depends(provider_clients),
+):
     data = _positions(db, user)
     rates = _forex_rates(data)
     return [
@@ -39,14 +43,16 @@ def get_portfolio(user: User = Depends(current_user), db: Session = Depends(get_
             shares=pos.shares,
             avg_price=pos.avg_price,
             currency=pos.currency,
-            **pricing.valuation(pos.shares, pos.avg_price, pricing.stock_price(pos.ticker, pos.currency, rates)),
+            **pricing.valuation(pos.shares, pos.avg_price, pricing.stock_price(pos.ticker, pos.currency, rates, clients)),
         )
         for pos in data
     ]
 
 
 @router.get("/analyze")
-def analyze_portfolio(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def analyze_portfolio(
+    user: User = Depends(current_user), db: Session = Depends(get_db), clients: ProviderClients = Depends(provider_clients),
+):
     import yfinance as yf
 
     positions = _positions(db, user)
@@ -57,7 +63,7 @@ def analyze_portfolio(user: User = Depends(current_user), db: Session = Depends(
 
     rates = _forex_rates(positions)
     stock_values = [
-        (pos, pricing.valuation(pos.shares, pos.avg_price, pricing.stock_price(pos.ticker, pos.currency, rates)))
+        (pos, pricing.valuation(pos.shares, pos.avg_price, pricing.stock_price(pos.ticker, pos.currency, rates, clients)))
         for pos in positions
     ]
 
@@ -111,8 +117,9 @@ def analyze_portfolio(user: User = Depends(current_user), db: Session = Depends(
             **in_eur(value, m.currency),
         })
 
+    claude = clients.claude
     try:
-        result = claude_service.analyze_portfolio(enriched, user.language)
+        result = claude.analyze_portfolio(enriched, user.language)
         return result
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))

@@ -1,20 +1,22 @@
 import os
 
 os.environ.setdefault("SESSION_COOKIE_SECURE", "false")
-os.environ.setdefault("AGENT_SCHEDULER_ENABLED", "false")
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth import hash_password
 from db import get_db, make_engine
-from db_models import Base, User
+from db_models import Base, User, UserApiKey
 from routers import auth as auth_router
 
 TEST_PASSWORD = "salajane!1"
 TEST_USERNAMES = ("alice", "bob")
+TEST_FINNHUB_KEY = "test-finnhub-key"
+TEST_ANTHROPIC_KEY = "test-anthropic-key"
 
 
 @pytest.fixture
@@ -27,6 +29,23 @@ def users_engine(tmp_path):
         session.commit()
     yield engine
     engine.dispose()
+
+
+def _add_api_keys(engine, provider: str, api_key: str) -> None:
+    with Session(engine) as session:
+        for user in session.scalars(select(User)):
+            session.add(UserApiKey(user_id=user.id, provider=provider, api_key=api_key))
+        session.commit()
+
+
+@pytest.fixture
+def finnhub_keys(users_engine):
+    _add_api_keys(users_engine, "finnhub", TEST_FINNHUB_KEY)
+
+
+@pytest.fixture
+def anthropic_keys(users_engine):
+    _add_api_keys(users_engine, "anthropic", TEST_ANTHROPIC_KEY)
 
 
 @pytest.fixture

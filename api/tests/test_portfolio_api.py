@@ -12,7 +12,7 @@ from services import claude_service, finnhub_service, yfinance_service
 
 
 @pytest.fixture(autouse=True)
-def fake_market(monkeypatch):
+def fake_market(monkeypatch, finnhub_keys):
     def quote(ticker: str) -> StockQuote:
         return StockQuote(
             ticker=ticker, current_price=10.0, change=0.0, change_percent=0.0,
@@ -24,14 +24,14 @@ def fake_market(monkeypatch):
             self.info = {"sector": "Technology"}
             self.fast_info = SimpleNamespace(last_price=2000.0)
 
-    monkeypatch.setattr(finnhub_service, "get_quote", quote)
+    monkeypatch.setattr(finnhub_service.FinnhubService, "get_quote", staticmethod(quote))
     monkeypatch.setattr(yfinance_service, "get_quote", quote)
     monkeypatch.setattr(yfinance_service, "get_forex_rate", lambda _a, _b: 1.0)
     monkeypatch.setattr(yfinance, "Ticker", FakeTicker)
 
 
 @pytest.fixture
-def claude_input(monkeypatch):
+def claude_input(monkeypatch, anthropic_keys):
     received: list[list[dict]] = []
 
     def analyze(enriched: list[dict], language: str) -> dict:
@@ -39,7 +39,7 @@ def claude_input(monkeypatch):
         received.append(enriched)
         return {"summary": "ok"}
 
-    monkeypatch.setattr(claude_service, "analyze_portfolio", analyze)
+    monkeypatch.setattr(claude_service.ClaudeService, "analyze_portfolio", staticmethod(analyze))
     return received
 
 
@@ -167,7 +167,7 @@ def _failing_quote(ticker: str):
 
 
 def test_failed_quote_gives_missing_price_not_zero(alice, monkeypatch):
-    monkeypatch.setattr(finnhub_service, "get_quote", _failing_quote)
+    monkeypatch.setattr(finnhub_service.FinnhubService, "get_quote", staticmethod(_failing_quote))
     _add(alice, "AAPL", shares=2.0, avg_price=5.0)
     [position] = _positions(alice)
     assert position["current_price"] is None
@@ -184,7 +184,7 @@ def test_zero_quote_gives_missing_price(alice, monkeypatch):
             high=0.0, low=0.0, open=0.0, prev_close=0.0,
         )
 
-    monkeypatch.setattr(finnhub_service, "get_quote", zero_quote)
+    monkeypatch.setattr(finnhub_service.FinnhubService, "get_quote", staticmethod(zero_quote))
     _add(alice, "UNKNOWN")
     [position] = _positions(alice)
     assert position["current_price"] is None
@@ -213,7 +213,7 @@ def test_one_missing_price_does_not_hide_other_positions(alice, monkeypatch):
             high=10.0, low=10.0, open=10.0, prev_close=10.0,
         )
 
-    monkeypatch.setattr(finnhub_service, "get_quote", quote)
+    monkeypatch.setattr(finnhub_service.FinnhubService, "get_quote", staticmethod(quote))
     _add(alice, "AAPL")
     _add(alice, "BAD")
     prices = {p["ticker"]: p["current_price"] for p in _positions(alice)}
@@ -221,7 +221,7 @@ def test_one_missing_price_does_not_hide_other_positions(alice, monkeypatch):
 
 
 def test_analyze_stops_when_stock_price_missing(alice, monkeypatch, claude_input):
-    monkeypatch.setattr(finnhub_service, "get_quote", _failing_quote)
+    monkeypatch.setattr(finnhub_service.FinnhubService, "get_quote", staticmethod(_failing_quote))
     _add(alice, "AAPL")
     response = alice.get("/portfolio/analyze")
     assert response.status_code == 503

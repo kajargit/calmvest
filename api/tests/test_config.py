@@ -9,12 +9,17 @@ def test_complete_settings_pass():
     require_settings(COMPLETE)
 
 
+def test_api_keys_are_not_required_settings():
+    assert "FINNHUB_API_KEY" not in REQUIRED_SETTINGS
+    assert "ANTHROPIC_API_KEY" not in REQUIRED_SETTINGS
+
+
 def test_all_missing_settings_are_listed_at_once():
-    environ = {k: v for k, v in COMPLETE.items() if k not in ("ANTHROPIC_API_KEY", "FINNHUB_API_KEY")}
-    with pytest.raises(ConfigurationError, match="FINNHUB_API_KEY, ANTHROPIC_API_KEY. Copy .env.example"):
+    environ = {k: v for k, v in COMPLETE.items() if k not in ("IB_TRADING_MODE", "AGENT_MAX_TRADE_EUR")}
+    with pytest.raises(ConfigurationError, match="IB_TRADING_MODE, AGENT_MAX_TRADE_EUR. Copy .env.example"):
         require_settings(environ)
 
 
-@pytest.mark.parametrize("value", ["", "   ", "your_finnhub_api_key_here"])
-def test_empty_and_placeholder_values_count_as_missing(value):
-    assert missing_settings({**COMPLETE, "FINNHUB_API_KEY": value}) == ["FINNHUB_API_KEY"]
+@pytest.mark.parametrize("value", ["", "   "])
+def test_empty_values_count_as_missing(value):
+    assert missing_settings({**COMPLETE, "SESSION_COOKIE_SECURE": value}) == ["SESSION_COOKIE_SECURE"]

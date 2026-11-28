@@ -1,3 +1,4 @@
+import asyncio
 import re
 
 import pytest
@@ -5,6 +6,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+import main
 from db import get_db
 from main import app
 
@@ -20,8 +22,15 @@ def _protected_routes() -> list[tuple[str, str]]:
     ]
 
 
+class IdleScheduler:
+    async def run_forever(self) -> None:
+        await asyncio.Event().wait()
+
+
 @pytest.fixture
-def client(users_engine):
+def client(users_engine, monkeypatch):
+    monkeypatch.setattr(main, "AgentScheduler", IdleScheduler)
+
     def override_get_db():
         with Session(users_engine) as session:
             yield session

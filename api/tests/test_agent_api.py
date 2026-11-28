@@ -56,10 +56,11 @@ def test_raising_limits_with_password(alice):
     assert entry["details"]["trade_max_eur"] == [0.0, 250.0]
 
 
-@pytest.mark.parametrize("password", [None, "vale-parool!"])
-def test_raising_limits_without_valid_password_is_rejected(alice, password):
+@pytest.mark.parametrize("password, code", [(None, "password_required_raise"), ("vale-parool!", "wrong_password")])
+def test_raising_limits_without_valid_password_is_rejected(alice, password, code):
     response = _set(alice, password=password)
     assert response.status_code == 403
+    assert response.json()["detail"]["code"] == code
     assert alice.get("/agent/settings").json()["trade_max_eur"] == 0
     assert _audit(alice) == []
 
@@ -106,7 +107,13 @@ def test_settings_are_per_user(alice, bob):
 
 
 def test_releasing_kill_switch_needs_password(alice):
-    assert alice.post("/agent/kill-switch", json={"active": False}).status_code == 403
+    missing = alice.post("/agent/kill-switch", json={"active": False})
+    assert missing.status_code == 403
+    assert missing.json()["detail"]["code"] == "password_required_release"
+    wrong = alice.post("/agent/kill-switch", json={"active": False, "password": "vale-parool!"})
+    assert wrong.status_code == 403
+    assert wrong.json()["detail"]["code"] == "wrong_password"
+    assert alice.get("/agent/settings").json()["kill_switch"] is True
     response = alice.post("/agent/kill-switch", json={"active": False, "password": TEST_PASSWORD})
     assert response.status_code == 200
     assert response.json()["kill_switch"] is False

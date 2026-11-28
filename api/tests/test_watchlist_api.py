@@ -6,14 +6,14 @@ from services import finnhub_service, yfinance_service
 
 
 @pytest.fixture(autouse=True)
-def fake_quotes(monkeypatch):
+def fake_quotes(monkeypatch, finnhub_keys):
     def quote(ticker: str) -> StockQuote:
         return StockQuote(
             ticker=ticker, current_price=1.0, change=0.0, change_percent=0.0,
             high=1.0, low=1.0, open=1.0, prev_close=1.0,
         )
 
-    monkeypatch.setattr(finnhub_service, "get_quote", quote)
+    monkeypatch.setattr(finnhub_service.FinnhubService, "get_quote", staticmethod(quote))
     monkeypatch.setattr(yfinance_service, "get_quote", quote)
 
 

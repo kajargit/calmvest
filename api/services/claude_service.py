@@ -1,8 +1,6 @@
 import anthropic
 from models import NewsItem
 
-client = anthropic.Anthropic()
-
 LANGUAGE_NAMES = {"et": "eesti", "en": "inglise"}
 FALLBACK_TEXTS = {
     "et": {"no_news": "Uudiseid ei leitud.", "no_summary": "Kokkuvõtet ei saadud.", "unknown": "teadmata", "unknown_sector": "Teadmata"},
@@ -63,265 +61,263 @@ def _code(raw: str, allowed: tuple[str, ...], default: str) -> str:
     return value if value in allowed else default
 
 
-def summarize_news(ticker: str, news_items: list[NewsItem], language: str) -> tuple[str, str]:
-    texts = FALLBACK_TEXTS[language]
-    if not news_items:
-        return texts["no_news"], DEFAULT_SENTIMENT
-
-    news_text = "\n\n".join([
-        f"Pealkiri: {item.headline}\nKokkuvõte: {item.summary}"
-        for item in news_items[:5]
-    ])
-
-    response = client.messages.create(
-        model="claude-haiku-4-5",
-        max_tokens=512,
-        system=_system(language),
-        messages=[{
-            "role": "user",
-            "content": f"""Analüüsi järgmisi {ticker} aktsia uudiseid ja anna:
-1. Lühike kokkuvõte (2-4 lauset)
-2. Sentimendi hinnang (ainult üks kood: positive / negative / neutral)
-
-Uudised:
-{news_text}
-
-Vasta täpselt selles formaadis:
-KOKKUVÕTE: [sinu kokkuvõte]
-SENTIMENT: [positive/negative/neutral]"""
-        }]
-    )
-
-    text = response.content[0].text
-    summary = texts["no_summary"]
-    sentiment = DEFAULT_SENTIMENT
-
-    for line in text.splitlines():
-        if line.startswith("KOKKUVÕTE:"):
-            summary = line.replace("KOKKUVÕTE:", "").strip()
-        elif line.startswith("SENTIMENT:"):
-            sentiment = _code(line.replace("SENTIMENT:", ""), SENTIMENTS, DEFAULT_SENTIMENT)
-
-    return summary, sentiment
-
-
-def analyze_stock(ticker: str, quote: dict, rsi: float | None, news_summary: str, recommendation: dict | None, language: str) -> dict:
-    rec_text = ""
-    if recommendation:
-        rec_text = f"\nAnalüütikute soovitused: {recommendation.get('buy', 0)} osta, {recommendation.get('hold', 0)} hoia, {recommendation.get('sell', 0)} müü"
-
-    rsi_text = f"RSI: {rsi}" if rsi else "RSI: ei ole saadaval"
-
-    response = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        system=_system(language),
-        messages=[{
-            "role": "user",
-            "content": f"""Koosta {ticker} aktsia analüüsikaart järgmiste andmete põhjal:
-
-Hetke hind: {quote['current_price']}
-Päeva muutus: {quote['change_percent']:.2f}%
-{rsi_text}{rec_text}
-
-Uudiste kokkuvõte: {news_summary}
-
-Vasta täpselt selles formaadis:
-TREND: [up/down/sideways]
-SENTIMENT: [positive/negative/neutral]
-KOKKUVÕTE: [2-3 lauset hetkeolukorra kohta]
-RISKID: [peamised riskifaktorid, 1-2 lauset]
-ÜLEVAADE: [neutraalne lõpphinnang, 1 lause]"""
-        }]
-    )
-
-    text = response.content[0].text
-    result = {
-        "trend": DEFAULT_TREND,
-        "sentiment": DEFAULT_SENTIMENT,
-        "summary": "",
-        "risks": "",
-        "recommendation": "",
-    }
-
-    for line in text.splitlines():
-        if line.startswith("TREND:"):
-            result["trend"] = _code(line.replace("TREND:", ""), TRENDS, DEFAULT_TREND)
-        elif line.startswith("SENTIMENT:"):
-            result["sentiment"] = _code(line.replace("SENTIMENT:", ""), SENTIMENTS, DEFAULT_SENTIMENT)
-        elif line.startswith("KOKKUVÕTE:"):
-            result["summary"] = line.replace("KOKKUVÕTE:", "").strip()
-        elif line.startswith("RISKID:"):
-            result["risks"] = line.replace("RISKID:", "").strip()
-        elif line.startswith("ÜLEVAADE:"):
-            result["recommendation"] = line.replace("ÜLEVAADE:", "").strip()
-
-    return result
-
-
 def _fmt_pnl_percent(value: float | None, language: str) -> str:
     return FALLBACK_TEXTS[language]["unknown"] if value is None else f"{value:+.1f}%"
 
 
-def analyze_portfolio(positions: list[dict], language: str) -> dict:
-    total_value = sum(p["current_value"] for p in positions)
-    total_cost = sum(p["cost_basis"] for p in positions)
-    total_pnl = total_value - total_cost
-    total_pnl_pct = (total_pnl / total_cost * 100) if total_cost else 0
+class ClaudeService:
+    def __init__(self, client: anthropic.Anthropic):
+        self._client = client
 
-    stock_lines = []
-    metal_lines = []
-    for p in positions:
-        weight = (p["current_value"] / total_value * 100) if total_value else 0
-        if p.get("type") == "metal":
-            metal_lines.append(
-                f"{p['name']} {p['amount']}{p['unit']} | osakaal: {weight:.1f}% | "
-                f"P&L: {_fmt_pnl_percent(p['pnl_percent'], language)}"
-            )
-        else:
-            sector = p.get("sector") or FALLBACK_TEXTS[language]["unknown_sector"]
-            stock_lines.append(
-                f"{p['ticker']} | sektor: {sector} | osakaal: {weight:.1f}% | "
-                f"P&L: {_fmt_pnl_percent(p['pnl_percent'], language)}"
-            )
+    def summarize_news(self, ticker: str, news_items: list[NewsItem], language: str) -> tuple[str, str]:
+        texts = FALLBACK_TEXTS[language]
+        if not news_items:
+            return texts["no_news"], DEFAULT_SENTIMENT
 
-    diversification, strengths, risks, advice = PORTFOLIO_LABELS[language]
-    sections = []
-    if stock_lines:
-        sections.append("Väärtpaberid:\n" + "\n".join(stock_lines))
-    if metal_lines:
-        sections.append("Väärismetallid:\n" + "\n".join(metal_lines))
-    positions_text = "\n\n".join(sections)
+        news_text = "\n\n".join([
+            f"Pealkiri: {item.headline}\nKokkuvõte: {item.summary}"
+            for item in news_items[:5]
+        ])
 
-    response = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        system=_system(language),
-        messages=[{
-            "role": "user",
-            "content": f"""Analüüsi järgmist investeerimisportfelli algaja investori vaatenurgast.
+        response = self._client.messages.create(
+            model="claude-haiku-4-5",
+            max_tokens=512,
+            system=_system(language),
+            messages=[{
+                "role": "user",
+                "content": f"""Analüüsi järgmisi {ticker} aktsia uudiseid ja anna:
+    1. Lühike kokkuvõte (2-4 lauset)
+    2. Sentimendi hinnang (ainult üks kood: positive / negative / neutral)
 
-Portfelli kokkuvõte:
-- Koguväärtus: {total_value:.0f} €
-- Investeeritud: {total_cost:.0f} €
-- Kogu P&L: {total_pnl:+.0f} € ({total_pnl_pct:+.1f}%)
-- Positsioonide arv: {len(positions)}
+    Uudised:
+    {news_text}
 
-Positsioonid:
-{positions_text}
+    Vasta täpselt selles formaadis:
+    KOKKUVÕTE: [sinu kokkuvõte]
+    SENTIMENT: [positive/negative/neutral]"""
+            }]
+        )
 
-Vasta täpselt selles formaadis:
-{diversification}: [1-2 lauset sektorijaotuse ja kontsentratsioonirisist, arvestades ka väärismetalle]
-{strengths}: [1-2 lauset mis on portfellis hästi]
-{risks}: [1-2 lauset peamistest riskidest]
-{advice}: [1 konkreetne soovitus algajale investorile]"""
-        }]
-    )
+        text = response.content[0].text
+        summary = texts["no_summary"]
+        sentiment = DEFAULT_SENTIMENT
 
-    return {"text": response.content[0].text.strip()}
+        for line in text.splitlines():
+            if line.startswith("KOKKUVÕTE:"):
+                summary = line.replace("KOKKUVÕTE:", "").strip()
+            elif line.startswith("SENTIMENT:"):
+                sentiment = _code(line.replace("SENTIMENT:", ""), SENTIMENTS, DEFAULT_SENTIMENT)
 
+        return summary, sentiment
 
-def explain_metric(ticker: str, metric: str, value: str, language: str) -> str:
-    response = client.messages.create(
-        model="claude-haiku-4-5",
-        max_tokens=200,
-        system=_system(language),
-        messages=[{
-            "role": "user",
-            "content": f"""Selgita algajale investorile mida tähendab {ticker} aktsia jaoks järgmine näitaja:
+    def analyze_stock(self, ticker: str, quote: dict, rsi: float | None, news_summary: str, recommendation: dict | None, language: str) -> dict:
+        rec_text = ""
+        if recommendation:
+            rec_text = f"\nAnalüütikute soovitused: {recommendation.get('buy', 0)} osta, {recommendation.get('hold', 0)} hoia, {recommendation.get('sell', 0)} müü"
 
-{metric}: {value}
+        rsi_text = f"RSI: {rsi}" if rsi else "RSI: ei ole saadaval"
 
-Vasta 2-3 lühikese lausega. Selgita: kas see number on hea/halb/neutraalne, mida see konkreetselt selle ettevõtte kohta ütleb. Ära korda näitaja nime definitsiooni — räägi konkreetselt sellest numbrist."""
-        }]
-    )
-    return response.content[0].text.strip()
+        response = self._client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=1024,
+            system=_system(language),
+            messages=[{
+                "role": "user",
+                "content": f"""Koosta {ticker} aktsia analüüsikaart järgmiste andmete põhjal:
 
+    Hetke hind: {quote['current_price']}
+    Päeva muutus: {quote['change_percent']:.2f}%
+    {rsi_text}{rec_text}
 
-def market_overview(indices: list[dict], sectors: list[dict], news: list[dict], language: str) -> str:
-    indices_text = "\n".join(
-        f"{i['name']}: {'+' if i['change_percent'] >= 0 else ''}{i['change_percent']:.2f}%"
-        for i in indices
-    )
-    sectors_sorted = sorted(sectors, key=lambda s: s["change_percent"], reverse=True)
-    sectors_text = "\n".join(
-        f"{s['name']} ({s['etf']}): {'+' if s['change_percent'] >= 0 else ''}{s['change_percent']:.2f}%"
-        for s in sectors_sorted
-    )
-    news_text = "\n".join(
-        f"- {item['headline']}" for item in news[:6]
-    ) if news else FALLBACK_TEXTS[language]["no_news"]
+    Uudiste kokkuvõte: {news_summary}
 
-    response = client.messages.create(
-        model="claude-haiku-4-5",
-        max_tokens=512,
-        system=_system(language),
-        messages=[{"role": "user", "content": f"""Koosta lühike turuülevaade tänase päeva kohta järgmiste andmete põhjal.
+    Vasta täpselt selles formaadis:
+    TREND: [up/down/sideways]
+    SENTIMENT: [positive/negative/neutral]
+    KOKKUVÕTE: [2-3 lauset hetkeolukorra kohta]
+    RISKID: [peamised riskifaktorid, 1-2 lauset]
+    ÜLEVAADE: [neutraalne lõpphinnang, 1 lause]"""
+            }]
+        )
 
-Peamised indeksid (päeva muutus):
-{indices_text}
+        text = response.content[0].text
+        result = {
+            "trend": DEFAULT_TREND,
+            "sentiment": DEFAULT_SENTIMENT,
+            "summary": "",
+            "risks": "",
+            "recommendation": "",
+        }
 
-Sektori tootlus (parimast halvimani):
-{sectors_text}
+        for line in text.splitlines():
+            if line.startswith("TREND:"):
+                result["trend"] = _code(line.replace("TREND:", ""), TRENDS, DEFAULT_TREND)
+            elif line.startswith("SENTIMENT:"):
+                result["sentiment"] = _code(line.replace("SENTIMENT:", ""), SENTIMENTS, DEFAULT_SENTIMENT)
+            elif line.startswith("KOKKUVÕTE:"):
+                result["summary"] = line.replace("KOKKUVÕTE:", "").strip()
+            elif line.startswith("RISKID:"):
+                result["risks"] = line.replace("RISKID:", "").strip()
+            elif line.startswith("ÜLEVAADE:"):
+                result["recommendation"] = line.replace("ÜLEVAADE:", "").strip()
 
-Tänased turuuudised:
-{news_text}
+        return result
 
-Vasta 3-4 lühikese lõiguga:
-1. Üldine turu meeleolu ja suund
-2. Mis sektorid paistavad silma (positiivselt või negatiivselt) ja miks
-3. Peamised uudised mis turgu mõjutavad
-4. Mida investor täna jälgida võiks
+    def analyze_portfolio(self, positions: list[dict], language: str) -> dict:
+        total_value = sum(p["current_value"] for p in positions)
+        total_cost = sum(p["cost_basis"] for p in positions)
+        total_pnl = total_value - total_cost
+        total_pnl_pct = (total_pnl / total_cost * 100) if total_cost else 0
 
-Ära kasuta pealkirju, kirjuta vabas stiilis nagu analüütik."""}]
-    )
-    return response.content[0].text.strip()
+        stock_lines = []
+        metal_lines = []
+        for p in positions:
+            weight = (p["current_value"] / total_value * 100) if total_value else 0
+            if p.get("type") == "metal":
+                metal_lines.append(
+                    f"{p['name']} {p['amount']}{p['unit']} | osakaal: {weight:.1f}% | "
+                    f"P&L: {_fmt_pnl_percent(p['pnl_percent'], language)}"
+                )
+            else:
+                sector = p.get("sector") or FALLBACK_TEXTS[language]["unknown_sector"]
+                stock_lines.append(
+                    f"{p['ticker']} | sektor: {sector} | osakaal: {weight:.1f}% | "
+                    f"P&L: {_fmt_pnl_percent(p['pnl_percent'], language)}"
+                )
 
+        diversification, strengths, risks, advice = PORTFOLIO_LABELS[language]
+        sections = []
+        if stock_lines:
+            sections.append("Väärtpaberid:\n" + "\n".join(stock_lines))
+        if metal_lines:
+            sections.append("Väärismetallid:\n" + "\n".join(metal_lines))
+        positions_text = "\n\n".join(sections)
 
-def describe_ipo(name: str, symbol: str | None, exchange: str | None, language: str) -> str:
-    context = f"Ettevõte: {name}"
-    if symbol:
-        context += f"\nTicker: {symbol}"
-    if exchange:
-        context += f"\nBörs: {exchange}"
+        response = self._client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=1024,
+            system=_system(language),
+            messages=[{
+                "role": "user",
+                "content": f"""Analüüsi järgmist investeerimisportfelli algaja investori vaatenurgast.
 
-    response = client.messages.create(
-        model="claude-haiku-4-5",
-        max_tokens=256,
-        system=_system(language),
-        messages=[{
-            "role": "user",
-            "content": f"""{context}
+    Portfelli kokkuvõte:
+    - Koguväärtus: {total_value:.0f} €
+    - Investeeritud: {total_cost:.0f} €
+    - Kogu P&L: {total_pnl:+.0f} € ({total_pnl_pct:+.1f}%)
+    - Positsioonide arv: {len(positions)}
 
-See ettevõte on börsile tulemas. Kirjelda 2-3 lausega:
-1. Mis valdkonnas see ettevõte tegutseb ja mida teeb
-2. Miks IPO võib investoreid huvitada või millele tähelepanu pöörata
+    Positsioonid:
+    {positions_text}
 
-Kui ettevõtet täpselt ei tunne, ütle ausalt et detailne info puudub, aga anna üldine kontekst nime põhjal."""
-        }]
-    )
-    return response.content[0].text.strip()
+    Vasta täpselt selles formaadis:
+    {diversification}: [1-2 lauset sektorijaotuse ja kontsentratsioonirisist, arvestades ka väärismetalle]
+    {strengths}: [1-2 lauset mis on portfellis hästi]
+    {risks}: [1-2 lauset peamistest riskidest]
+    {advice}: [1 konkreetne soovitus algajale investorile]"""
+            }]
+        )
 
+        return {"text": response.content[0].text.strip()}
 
-def explain_movement(ticker: str, change_percent: float, news_items: list[NewsItem], language: str) -> str:
-    direction = "tõusnud" if change_percent >= 0 else "langenud"
-    news_text = "\n\n".join([
-        f"Pealkiri: {item.headline}\nKokkuvõte: {item.summary}"
-        for item in news_items[:5]
-    ]) if news_items else FALLBACK_TEXTS[language]["no_news"]
+    def explain_metric(self, ticker: str, metric: str, value: str, language: str) -> str:
+        response = self._client.messages.create(
+            model="claude-haiku-4-5",
+            max_tokens=200,
+            system=_system(language),
+            messages=[{
+                "role": "user",
+                "content": f"""Selgita algajale investorile mida tähendab {ticker} aktsia jaoks järgmine näitaja:
 
-    response = client.messages.create(
-        model="claude-haiku-4-5",
-        max_tokens=256,
-        system=_system(language),
-        messages=[{
-            "role": "user",
-            "content": f"""{ticker} aktsia on täna {direction} {abs(change_percent):.2f}%. \
-Selgita 2-3 lausega miks see tõenäoliselt juhtus, tuginedes alltoodud tänastele uudistele. \
-Kui uudiseid pole, ütle ausalt et põhjus pole uudiste põhjal selge.
+    {metric}: {value}
 
-Uudised:
-{news_text}"""
-        }]
-    )
-    return response.content[0].text.strip()
+    Vasta 2-3 lühikese lausega. Selgita: kas see number on hea/halb/neutraalne, mida see konkreetselt selle ettevõtte kohta ütleb. Ära korda näitaja nime definitsiooni — räägi konkreetselt sellest numbrist."""
+            }]
+        )
+        return response.content[0].text.strip()
+
+    def market_overview(self, indices: list[dict], sectors: list[dict], news: list[dict], language: str) -> str:
+        indices_text = "\n".join(
+            f"{i['name']}: {'+' if i['change_percent'] >= 0 else ''}{i['change_percent']:.2f}%"
+            for i in indices
+        )
+        sectors_sorted = sorted(sectors, key=lambda s: s["change_percent"], reverse=True)
+        sectors_text = "\n".join(
+            f"{s['name']} ({s['etf']}): {'+' if s['change_percent'] >= 0 else ''}{s['change_percent']:.2f}%"
+            for s in sectors_sorted
+        )
+        news_text = "\n".join(
+            f"- {item['headline']}" for item in news[:6]
+        ) if news else FALLBACK_TEXTS[language]["no_news"]
+
+        response = self._client.messages.create(
+            model="claude-haiku-4-5",
+            max_tokens=512,
+            system=_system(language),
+            messages=[{"role": "user", "content": f"""Koosta lühike turuülevaade tänase päeva kohta järgmiste andmete põhjal.
+
+    Peamised indeksid (päeva muutus):
+    {indices_text}
+
+    Sektori tootlus (parimast halvimani):
+    {sectors_text}
+
+    Tänased turuuudised:
+    {news_text}
+
+    Vasta 3-4 lühikese lõiguga:
+    1. Üldine turu meeleolu ja suund
+    2. Mis sektorid paistavad silma (positiivselt või negatiivselt) ja miks
+    3. Peamised uudised mis turgu mõjutavad
+    4. Mida investor täna jälgida võiks
+
+    Ära kasuta pealkirju, kirjuta vabas stiilis nagu analüütik."""}]
+        )
+        return response.content[0].text.strip()
+
+    def describe_ipo(self, name: str, symbol: str | None, exchange: str | None, language: str) -> str:
+        context = f"Ettevõte: {name}"
+        if symbol:
+            context += f"\nTicker: {symbol}"
+        if exchange:
+            context += f"\nBörs: {exchange}"
+
+        response = self._client.messages.create(
+            model="claude-haiku-4-5",
+            max_tokens=256,
+            system=_system(language),
+            messages=[{
+                "role": "user",
+                "content": f"""{context}
+
+    See ettevõte on börsile tulemas. Kirjelda 2-3 lausega:
+    1. Mis valdkonnas see ettevõte tegutseb ja mida teeb
+    2. Miks IPO võib investoreid huvitada või millele tähelepanu pöörata
+
+    Kui ettevõtet täpselt ei tunne, ütle ausalt et detailne info puudub, aga anna üldine kontekst nime põhjal."""
+            }]
+        )
+        return response.content[0].text.strip()
+
+    def explain_movement(self, ticker: str, change_percent: float, news_items: list[NewsItem], language: str) -> str:
+        direction = "tõusnud" if change_percent >= 0 else "langenud"
+        news_text = "\n\n".join([
+            f"Pealkiri: {item.headline}\nKokkuvõte: {item.summary}"
+            for item in news_items[:5]
+        ]) if news_items else FALLBACK_TEXTS[language]["no_news"]
+
+        response = self._client.messages.create(
+            model="claude-haiku-4-5",
+            max_tokens=256,
+            system=_system(language),
+            messages=[{
+                "role": "user",
+                "content": f"""{ticker} aktsia on täna {direction} {abs(change_percent):.2f}%. \
+    Selgita 2-3 lausega miks see tõenäoliselt juhtus, tuginedes alltoodud tänastele uudistele. \
+    Kui uudiseid pole, ütle ausalt et põhjus pole uudiste põhjal selge.
+
+    Uudised:
+    {news_text}"""
+            }]
+        )
+        return response.content[0].text.strip()

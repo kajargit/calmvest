@@ -14,8 +14,10 @@ from models import AgentOrderView, AgentProposalView, SkippedTargetView
 from routers.agent import load_settings, load_strategy, load_targets, write_audit
 from routers.auth import current_user
 from routers.broker import open_gateway, user_connection
+from routers.settings import provider_clients
 from services import ibkr, markets, pricing
 from services.agent_limits import limit_caps
+from services.api_keys import ProviderClients
 from services.agent_spending import Spending, committed_eur, spending
 from services.messages import Message, http_error, message
 from services.proposal import ProposalError, plan_purchase, reason, require_strategy
@@ -56,12 +58,12 @@ def _spending(db: Session, user: User, now: datetime) -> Spending:
     return spending(db.scalars(select(AgentOrder).where(AgentOrder.user_id == user.id)), now)
 
 
-def _native_price(symbol: str) -> float | None:
-    return pricing.stock_price(symbol, markets.market_for(symbol).currency, {})
+def _native_price(symbol: str, clients: ProviderClients) -> float | None:
+    return pricing.stock_price(symbol, markets.market_for(symbol).currency, {}, clients)
 
 
-async def _prices(symbols: list[str]) -> dict[str, float]:
-    prices = await asyncio.gather(*(asyncio.to_thread(_native_price, s) for s in symbols))
+async def _prices(symbols: list[str], clients: ProviderClients) -> dict[str, float]:
+    prices = await asyncio.gather(*(asyncio.to_thread(_native_price, s, clients) for s in symbols))
     missing = [s for s, price in zip(symbols, prices) if price is None]
     if missing:
         raise ProposalError("price_missing", symbols=missing)
@@ -107,9 +109,10 @@ async def _draft(
     amount_eur: float,
     limits: RiskLimits,
     spending: Spending,
+    clients: ProviderClients,
 ) -> dict:
     quantities = _holdings(ibkr.account_snapshot(ib, connection.account_id))
-    prices = await _prices(list(targets))
+    prices = await _prices(list(targets), clients)
     rates = await _fx_rates(list(targets))
 
     plan = plan_purchase(targets, quantities, prices, rates, amount_eur, limits.max_price_deviation_pct)
@@ -186,17 +189,18 @@ async def run_proposal(
     connection: BrokerConnection = Depends(user_connection),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
+    clients: ProviderClients = Depends(provider_clients),
 ):
     now = utcnow()
     expire_stale(db, user, now)
     if pending_proposal(db, user) is not None:
         db.commit()
         raise http_error(409, "proposal_pending_exists")
-    return _view(await create_proposal(db, user, connection, TRIGGER_MANUAL, now))
+    return _view(await create_proposal(db, user, connection, clients, TRIGGER_MANUAL, now))
 
 
 async def create_proposal(
-    db: Session, user: User, connection: BrokerConnection, trigger: str, now: datetime,
+    db: Session, user: User, connection: BrokerConnection, clients: ProviderClients, trigger: str, now: datetime,
 ) -> AgentProposal:
     limits = effective_limits(load_settings(db, user), limit_caps())
     strategy = load_strategy(db, user)
@@ -209,7 +213,9 @@ async def create_proposal(
             require_strategy(targets, strategy.amount_per_proposal_eur)
             ib = await open_gateway(connection)
             try:
-                fields = await _draft(ib, connection, targets, strategy.amount_per_proposal_eur, limits, _spending(db, user, now))
+                fields = await _draft(
+                    ib, connection, targets, strategy.amount_per_proposal_eur, limits, _spending(db, user, now), clients,
+                )
             finally:
                 ib.disconnect()
         except ProposalError as e:
@@ -291,6 +297,7 @@ async def confirm_proposal(
     connection: BrokerConnection = Depends(user_connection),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
+    clients: ProviderClients = Depends(provider_clients),
 ):
     now = utcnow()
     expire_stale(db, user, now)
@@ -306,7 +313,7 @@ async def confirm_proposal(
             _reject_confirmation(db, user, proposal, [message("unknown_ticker", symbol=proposal.symbol).as_dict()])
         market_open = _market_open(contract, now)
         held = _holdings(ibkr.account_snapshot(ib, connection.account_id)).get(proposal.symbol, 0.0)
-        last_price = await asyncio.to_thread(_native_price, proposal.symbol)
+        last_price = await asyncio.to_thread(_native_price, proposal.symbol, clients)
         fx_to_eur = await _fx_to_eur(contract.currency)
         order = _proposed_order(proposal.symbol, contract, proposal.primary_exchange, proposal.quantity, proposal.limit_price)
         spent = _spending(db, user, now)

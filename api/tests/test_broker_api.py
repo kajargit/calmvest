@@ -4,8 +4,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from conftest import TEST_PASSWORD
 from db_models import BrokerConnection, User
-from routers import broker
+from routers import agent, broker, settings
 from services import ibkr
 
 ACCOUNT = "DU123"
@@ -103,3 +104,109 @@ def test_account_wrong_gateway_account_is_409(make_client, connect_alice, monkey
     _raise_on_connect(monkeypatch, ibkr.AccountMismatchError("mismatch"))
     response = make_client(broker.router, username="alice").get("/broker/account")
     assert response.status_code == 409
+
+
+CONNECTION = {"host": "host.docker.internal", "port": 4002, "client_id": 1, "account_id": "DU999"}
+
+
+def _clients(make_client, username="alice"):
+    return make_client(broker.router, settings.router, username=username)
+
+
+def _put(client, values=CONNECTION, password=TEST_PASSWORD):
+    return client.put("/broker/connection", json={**values, "password": password})
+
+
+def _broker_audit(client) -> list[dict]:
+    return [entry for entry in client.get("/settings/audit").json() if entry["event"] == "broker_connection_changed"]
+
+
+def test_get_connection_returns_saved_values(make_client, connect_alice):
+    response = _clients(make_client).get("/broker/connection")
+    assert response.status_code == 200
+    assert response.json() == {"host": "127.0.0.1", "port": 4002, "client_id": 1, "account_id": ACCOUNT}
+
+
+def test_get_connection_without_connection_is_404(make_client, connect_alice):
+    response = _clients(make_client, "bob").get("/broker/connection")
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "broker_not_connected"
+
+
+def test_put_creates_connection_and_audit(make_client):
+    client = _clients(make_client)
+    response = _put(client)
+    assert response.status_code == 200
+    assert response.json() == CONNECTION
+    assert client.get("/broker/connection").json() == CONNECTION
+    [entry] = _broker_audit(client)
+    assert entry["details"] == {"old": None, "new": CONNECTION}
+
+
+def test_put_updates_existing_connection(make_client, connect_alice):
+    client = _clients(make_client)
+    assert _put(client).status_code == 200
+    assert client.get("/broker/connection").json() == CONNECTION
+    [entry] = _broker_audit(client)
+    assert entry["details"]["old"] == {"host": "127.0.0.1", "port": 4002, "client_id": 1, "account_id": ACCOUNT}
+
+
+def test_put_unchanged_values_write_no_audit(make_client):
+    client = _clients(make_client)
+    assert _put(client).status_code == 200
+    assert _put(client).status_code == 200
+    assert len(_broker_audit(client)) == 1
+
+
+@pytest.mark.parametrize("password, code", [
+    (None, "password_required_broker"), ("", "password_required_broker"), ("vale-parool", "wrong_password"),
+])
+def test_put_without_valid_password_is_rejected(make_client, password, code):
+    client = _clients(make_client)
+    response = _put(client, password=password)
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == code
+    assert client.get("/broker/connection").status_code == 404
+    assert _broker_audit(client) == []
+
+
+def test_put_non_paper_account_is_rejected(make_client):
+    client = _clients(make_client)
+    response = _put(client, {**CONNECTION, "account_id": "U1234567"})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "paper_account_required"
+    assert client.get("/broker/connection").status_code == 404
+
+
+@pytest.mark.parametrize("field, value", [
+    ("port", 0), ("port", 65536), ("client_id", -1), ("host", ""), ("host", "local host"), ("account_id", ""),
+])
+def test_put_invalid_values_are_rejected(make_client, field, value):
+    client = _clients(make_client)
+    assert _put(client, {**CONNECTION, field: value}).status_code == 422
+    assert client.get("/broker/connection").status_code == 404
+
+
+def test_put_requires_login(make_client):
+    assert _put(make_client(broker.router)).status_code == 401
+
+
+def test_connection_is_per_user(make_client):
+    assert _put(_clients(make_client)).status_code == 200
+    assert _clients(make_client, "bob").get("/broker/connection").status_code == 404
+
+
+def test_mode_is_reported_without_connection(make_client):
+    response = make_client(broker.router, username="alice").get("/broker/mode")
+    assert response.status_code == 200
+    assert response.json() == {"mode": "paper"}
+
+
+def test_mode_requires_login(make_client):
+    assert make_client(broker.router).get("/broker/mode").status_code == 401
+
+
+def test_broker_change_is_not_in_agent_audit(make_client):
+    client = make_client(broker.router, settings.router, agent.router, username="alice")
+    assert _put(client).status_code == 200
+    assert [e for e in client.get("/agent/audit").json() if e["event"] == "broker_connection_changed"] == []

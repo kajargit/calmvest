@@ -1,8 +1,6 @@
 import argparse
 import getpass
-import json
 import sys
-from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -10,10 +8,9 @@ from sqlalchemy.orm import Session
 
 from auth import MIN_PASSWORD_LENGTH, hash_password, password_problem
 from db import database_url, make_engine
-from db_models import BrokerConnection, MetalEntry, PortfolioEntry, User, WatchlistEntry
+from db_models import BrokerConnection, User
 from services import ibkr
 
-USER_DATA_MODELS = (WatchlistEntry, PortfolioEntry, MetalEntry)
 PASSWORD_MESSAGES = {
     "password_too_short": f"Parool peab olema vähemalt {MIN_PASSWORD_LENGTH} märki.",
     "password_needs_special": "Parool peab sisaldama vähemalt üht erimärki (nt ! ? # % - _).",
@@ -44,51 +41,6 @@ def create_user(username: str) -> None:
             sys.exit(f"Kasutaja '{username}' on juba olemas.")
     engine.dispose()
     print(f"Kasutaja '{username}' loodud.")
-
-
-def _read_json_list(path: Path) -> list:
-    if not path.exists():
-        sys.exit(f"Faili ei leitud: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _count(session: Session, model, user_id: int) -> int:
-    return session.scalar(select(func.count()).select_from(model).where(model.user_id == user_id))
-
-
-def import_json(username: str, data_dir: Path) -> None:
-    watchlist = _read_json_list(data_dir / "watchlist.json")
-    portfolio = _read_json_list(data_dir / "portfolio.json")
-    metals = _read_json_list(data_dir / "metals.json")
-
-    engine = make_engine(database_url())
-    with Session(engine) as session:
-        user = session.scalar(select(User).where(User.username == username))
-        if user is None:
-            sys.exit(f"Kasutajat '{username}' ei ole.")
-        if any(_count(session, model, user.id) for model in USER_DATA_MODELS):
-            sys.exit(f"Kasutajal '{username}' on andmebaasis juba andmeid, importi ei tehta.")
-
-        session.add_all(WatchlistEntry(user_id=user.id, ticker=ticker) for ticker in watchlist)
-        session.add_all(
-            PortfolioEntry(
-                id=p["id"], user_id=user.id, ticker=p["ticker"],
-                shares=p["shares"], avg_price=p["avg_price"], currency=p["currency"],
-            )
-            for p in portfolio
-        )
-        session.add_all(
-            MetalEntry(
-                id=m["id"], user_id=user.id, metal=m["metal"], amount=m["amount"],
-                unit=m["unit"], avg_price=m["avg_price"], currency=m["currency"],
-            )
-            for m in metals
-        )
-        session.commit()
-
-        for model, source in zip(USER_DATA_MODELS, (watchlist, portfolio, metals)):
-            print(f"{model.__tablename__}: JSON {len(source)}, andmebaasis {_count(session, model, user.id)}")
-    engine.dispose()
 
 
 def _print_snapshot(snapshot: ibkr.IbAccountSnapshot) -> None:
@@ -164,9 +116,6 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("create-user", help="Loo uus kasutaja")
     create.add_argument("username")
-    importer = commands.add_parser("import-json", help="Impordi JSON-failid kasutaja alla")
-    importer.add_argument("username")
-    importer.add_argument("data_dir", type=Path)
     broker = commands.add_parser("broker-connect", help="Seo kasutajaga IB Gateway ühendus")
     broker.add_argument("username")
     broker.add_argument("--host", required=True)
@@ -178,8 +127,6 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "create-user":
         create_user(args.username)
-    elif args.command == "import-json":
-        import_json(args.username, args.data_dir)
     elif args.command == "broker-connect":
         broker_connect(args.username, args.host, args.port, args.client_id, args.account)
     elif args.command == "ib-check":

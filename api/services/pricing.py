@@ -3,7 +3,8 @@ from collections.abc import Iterable
 
 import yfinance as yf
 
-from services import finnhub_service, yfinance_service
+from services import yfinance_service
+from services.api_keys import ProviderClients
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +40,8 @@ def convert(amount: float, from_currency: str, to_currency: str, rates: dict[str
     return None
 
 
-def stock_price(ticker: str, currency: str, rates: dict[str, float | None]) -> float | None:
-    service = yfinance_service if yfinance_service.is_yfinance(ticker) else finnhub_service
+def stock_price(ticker: str, currency: str, rates: dict[str, float | None], clients: ProviderClients) -> float | None:
+    service = yfinance_service if yfinance_service.is_yfinance(ticker) else clients.finnhub
     try:
         quote = service.get_quote(ticker)
     except Exception:

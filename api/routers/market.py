@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from db_models import User
 from routers.auth import current_user
-from services import yfinance_service, finnhub_service, claude_service
+from routers.settings import provider_clients
+from services import yfinance_service
+from services.api_keys import ProviderClients
 
 router = APIRouter(prefix="/market", tags=["market"])
 
@@ -27,12 +29,14 @@ def get_sectors():
 
 
 @router.get("/overview")
-def get_overview(user: User = Depends(current_user)):
+def get_overview(user: User = Depends(current_user), clients: ProviderClients = Depends(provider_clients)):
+    finnhub = clients.finnhub
+    claude = clients.claude
     try:
         indices = yfinance_service.get_market_indices()
         sectors = yfinance_service.get_sectors()
-        news = finnhub_service.get_general_news()
-        text = claude_service.market_overview(indices, sectors, news, user.language)
+        news = finnhub.get_general_news()
+        text = claude.market_overview(indices, sectors, news, user.language)
         return {"text": text}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))

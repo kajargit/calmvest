@@ -19,11 +19,12 @@ cd api
 # Installi sõltuvused
 uv sync
 
-# Kopeeri ja täida keskkonnamuutujad
-cp .env.example .env
+# Kopeeri serveri seaded (juurkaustas; Windows cmd: copy ..\.env.example ..\.env)
+cp ../.env.example ../.env
 
-# Käivita arendusserver
-uv run uvicorn main:app --reload
+# Andmebaas ja arendusserver
+uv run --env-file ../.env alembic upgrade head
+uv run --env-file ../.env uvicorn main:app --reload
 ```
 
 API töötab aadressil **http://localhost:8000**  
@@ -31,30 +32,26 @@ Interaktiivne dokumentatsioon: **http://localhost:8000/docs**
 
 ## Keskkonnamuutujad
 
-Loo `.env` fail järgmiste muutujatega:
+`.env` sisaldab ainult serveri seadeid (kõik kohustuslikud, puudumisel käivitus kukub ja loetleb puuduvad):
 
 ```env
-FINNHUB_API_KEY=your_finnhub_key      # finnhub.io tasuta API võti
-ANTHROPIC_API_KEY=your_anthropic_key  # Anthropic API võti
 DATABASE_URL=sqlite:///../data/calmvest.db  # andmebaas (SQLAlchemy URL)
-SESSION_COOKIE_SECURE=false           # true HTTPS-i taga, false HTTP-ga (kohustuslik)
-IB_TRADING_MODE=paper                 # IBKR režiim, praegu lubatud ainult paper (kohustuslik brokeri jaoks)
-AGENT_SCHEDULER_ENABLED=true          # automaatne ettepanek (7 päeva viimasest, turu lahtiolekul); true/false, kohustuslik
+SESSION_COOKIE_SECURE=false           # true HTTPS-i taga, false HTTP-ga
+IB_TRADING_MODE=paper                 # IBKR režiim, lubatud ainult paper
 AGENT_MAX_TOTAL_EUR=10000             # agendi eelarve ülempiir (UI-s ei saa üle seada)
 AGENT_MAX_MONTHLY_EUR=1000            # agendi kuu ostude ülempiir
 AGENT_MAX_TRADE_EUR=500               # agendi ühe tehingu ülempiir
 ```
 
-Käivita `.env`-iga: `uv run --env-file ../.env uvicorn main:app --reload`
+Finnhubi ja Anthropicu API võtmed on kasutaja seaded andmebaasis (`user_api_keys`), mitte `.env`-is.
+Puuduva võtme korral vastab võtit vajav endpoint `409 {"code": "api_key_missing", "params": {"provider": ...}}`.
 
 ## Kasutajad
 
-Registreerimislehte pole, kasutajad luuakse käsurealt:
+Esimene ja ainus konto luuakse avalehel (`/auth/setup`). Käsurealt on alternatiiv:
 
 ```bash
-uv run --env-file ../.env alembic upgrade head
 uv run --env-file ../.env python manage.py create-user <kasutaja>
-uv run --env-file ../.env python manage.py import-json <kasutaja> ../data   # vanade JSON-failide ühekordne import
 ```
 
 Kõik endpointid peale `/`, `/auth/login`, `/auth/logout` ja `/auth/setup` nõuavad sisselogimist (HttpOnly küpsis).
@@ -66,12 +63,12 @@ Kasutajale nähtavad vead tulevad kujul `{"detail": {"code": "...", "params": {.
 
 ## Broker (Interactive Brokers)
 
-Iga kasutaja kasutab oma IB Gateway't (Read-Only API, paper port 4002). Ühendus seotakse kasutajaga
-andmebaasis; Gateway peab tagastama täpselt seotud konto, lubatud on ainult paper-kontod (`DU...`).
+Kasutaja ühendab oma IB Gateway UI-s (Seaded → IBKR ühendus, `PUT /broker/connection`, parooliga). Gateway peab
+tagastama täpselt seotud konto, lubatud on ainult paper-kontod (`DU...`). Diagnoosiks käsurealt:
 
 ```bash
-uv run --env-file ../.env python manage.py broker-connect <kasutaja> --host 127.0.0.1 --port 4002 --client-id 1 --account DU1234567
 uv run --env-file ../.env python manage.py ib-check <kasutaja>
+uv run --env-file ../.env python manage.py broker-connect <kasutaja> --host 127.0.0.1 --port 4002 --client-id 1 --account DU1234567
 ```
 
 ## API endpointid
@@ -114,6 +111,19 @@ uv run --env-file ../.env python manage.py ib-check <kasutaja>
 | Meetod | URL | Kirjeldus |
 |--------|-----|-----------|
 | GET | `/broker/account` | IBKR konto raha ja positsioonid (404 ühendamata, 503 Gateway ei vasta, 409 vale konto) |
+| GET | `/broker/mode` | Serveri kauplemisrežiim (`paper`) |
+| GET | `/broker/connection` | Oma IBKR ühendus (404 ühendamata) |
+| PUT | `/broker/connection` | Salvesta ühendus (parool, ainult `DU...` konto; logisse) |
+
+### Seaded
+| Meetod | URL | Kirjeldus |
+|--------|-----|-----------|
+| GET | `/settings/api-keys` | Finnhubi ja Anthropicu võtme olek (seadistatud, viimased 4 märki, aeg); võtit ei tagastata |
+| PUT | `/settings/api-keys/{provider}` | Salvesta võti (parool; logisse viimased 4 märki) |
+| POST | `/settings/api-keys/{provider}/check` | Proovipäring salvestatud võtmega (204; 404 puudub, 422 vale, 503 ei vasta) |
+| GET | `/settings/agent` | Automaatsed ettepanekud sees/väljas |
+| PUT | `/settings/agent` | Muuda automaatseid ettepanekuid (logisse) |
+| GET | `/settings/audit` | Seadete logi, uusimad ees |
 
 ### Agent
 | Meetod | URL | Kirjeldus |
@@ -168,17 +178,22 @@ api/
 │   ├── watchlist.py        # Jälgimisloendi CRUD
 │   ├── market.py           # Turu ülevaade
 │   ├── news.py             # Uudised
-│   └── analysis.py         # AI analüüsikaart
+│   ├── analysis.py         # AI analüüsikaart
+│   ├── broker.py           # IBKR ühendus ja konto
+│   ├── settings.py         # API võtmed, automaatika, seadete logi, ProviderClients sõltuvus
+│   └── agent*.py           # Agent: limiidid, strateegia, ettepanekud, orderid, AI soovitus
 └── services/
-    ├── finnhub_service.py  # Finnhub API (USA aktsiad)
+    ├── api_keys.py         # Kasutaja võtmetega kliendid (ProviderClients), võtme kontroll
+    ├── finnhub_service.py  # FinnhubService (USA aktsiad)
     ├── yfinance_service.py # yfinance (Balti aktsiad, ETF-id, forex)
-    └── claude_service.py   # Anthropic Claude AI
+    └── claude_service.py   # ClaudeService (Anthropic Claude AI)
 ```
 
 ## Andmesalvestus
 
 Andmed on SQLite andmebaasis (`DATABASE_URL`), skeemi haldab Alembic (`alembic/versions/`).
-Tabelid: `users`, `sessions`, `watchlist`, `portfolio`, `metals` — andmetabelid on kasutajapõhised (`user_id`).
+Tabelid: `users`, `sessions`, `watchlist`, `portfolio`, `metals`, `user_api_keys`, `broker_connections`,
+`settings_audit_log`, `agent_*` — andmetabelid on kasutajapõhised (`user_id`). API võtmed on lihttekstina.
 
 ## Balti aktsiad
 

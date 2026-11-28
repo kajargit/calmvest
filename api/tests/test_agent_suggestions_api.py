@@ -26,7 +26,7 @@ def environment(monkeypatch):
 
 
 @pytest.fixture
-def ai(monkeypatch):
+def ai(monkeypatch, anthropic_keys):
     state = SimpleNamespace(
         candidates=[Candidate(symbol="VWCE.DE", reason="maailm"), Candidate(symbol="VAGF.DE", reason="võlakirjad"),
                     Candidate(symbol="XYZQ", reason="tundmatu"), Candidate(symbol="VT", reason="USA fond")],
@@ -38,16 +38,16 @@ def ai(monkeypatch):
         research_calls=[], deep_calls=0, error=None,
     )
 
-    def ask_candidates(answers):
+    def ask_candidates(client, answers):
         if state.error:
             raise state.error
         return state.candidates
 
-    def research(symbol):
+    def research(symbol, clients):
         state.research_calls.append(symbol)
         return {"symbol": symbol, "currency": "EUR", "price": 100.0}
 
-    def deep_research(answers, candidates):
+    def deep_research(client, answers, candidates):
         state.deep_calls += 1
         return "veebi kokkuvõte"
 
@@ -66,7 +66,7 @@ def ai(monkeypatch):
     monkeypatch.setattr(allocation_ai, "ask_candidates", ask_candidates)
     monkeypatch.setattr(allocation_ai, "research", research)
     monkeypatch.setattr(allocation_ai, "deep_research", deep_research)
-    monkeypatch.setattr(allocation_ai, "ask_allocation", lambda answers, candidates, data, notes: state.final)
+    monkeypatch.setattr(allocation_ai, "ask_allocation", lambda client, answers, candidates, data, notes: state.final)
     monkeypatch.setattr(ibkr, "connect_async", connect_async)
     monkeypatch.setattr(ibkr, "contract_details", contract_details)
     return state

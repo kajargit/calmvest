@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_scheduler import AgentScheduler, scheduler_enabled
+from agent_scheduler import AgentScheduler
 from db_models import AgentProposal, AgentSettings, AgentStrategy, AgentStrategyTarget, BrokerConnection, User
 from services import ibkr
 from test_agent_proposals_api import LIMITS, environment, market
@@ -13,10 +13,10 @@ from test_agent_proposals_api import LIMITS, environment, market
 NOW = datetime(2026, 12, 2, 15, 0)
 
 
-def _prepare(users_engine, username="alice", kill_switch=False, amount=150.0, broker=True):
+def _prepare(users_engine, username="alice", kill_switch=False, amount=150.0, broker=True, auto_proposals=True):
     with Session(users_engine) as session:
         user_id = session.scalar(select(User.id).where(User.username == username))
-        session.add(AgentSettings(user_id=user_id, kill_switch=kill_switch, **LIMITS))
+        session.add(AgentSettings(user_id=user_id, kill_switch=kill_switch, auto_proposals=auto_proposals, **LIMITS))
         session.add(AgentStrategy(user_id=user_id, amount_per_proposal_eur=amount))
         session.add_all([
             AgentStrategyTarget(user_id=user_id, symbol="AAPL", target_pct=60.0),
@@ -66,7 +66,7 @@ def test_runs_seven_days_after_last_proposal(users_engine, market, age, created)
     assert len(_proposals(users_engine, user_id)) == (2 if created else 1)
 
 
-@pytest.mark.parametrize("setup", [{"kill_switch": True}, {"amount": 0.0}, {"broker": False}])
+@pytest.mark.parametrize("setup", [{"kill_switch": True}, {"amount": 0.0}, {"broker": False}, {"auto_proposals": False}])
 def test_not_ready_users_are_skipped(users_engine, market, setup):
     user_id = _prepare(users_engine, **setup)
     _tick(users_engine)
@@ -110,19 +110,3 @@ def test_each_user_is_handled_separately(users_engine, market):
     _tick(users_engine)
     assert len(_proposals(users_engine, alice)) == 1
     assert _proposals(users_engine, bob) == []
-
-
-@pytest.mark.parametrize("raw, expected", [("true", True), ("false", False)])
-def test_scheduler_enabled_flag(monkeypatch, raw, expected):
-    monkeypatch.setenv("AGENT_SCHEDULER_ENABLED", raw)
-    assert scheduler_enabled() is expected
-
-
-@pytest.mark.parametrize("raw", [None, "", "yes", "True"])
-def test_scheduler_flag_must_be_explicit(monkeypatch, raw):
-    if raw is None:
-        monkeypatch.delenv("AGENT_SCHEDULER_ENABLED", raising=False)
-    else:
-        monkeypatch.setenv("AGENT_SCHEDULER_ENABLED", raw)
-    with pytest.raises(RuntimeError, match="AGENT_SCHEDULER_ENABLED"):
-        scheduler_enabled()

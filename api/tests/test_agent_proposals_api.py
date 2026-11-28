@@ -106,7 +106,7 @@ def market(monkeypatch):
     monkeypatch.setattr(ibkr, "connect_trading_async", connect_trading_async)
     monkeypatch.setattr(ibkr, "place_limit_buy", place_limit_buy)
     monkeypatch.setattr(ibkr, "order_states", order_states)
-    monkeypatch.setattr(pricing, "stock_price", lambda ticker, currency, rates: state.prices.get(ticker))
+    monkeypatch.setattr(pricing, "stock_price", lambda ticker, currency, rates, clients: state.prices.get(ticker))
     monkeypatch.setattr(pricing, "forex_rate", lambda a, b: state.fx)
     return state
 

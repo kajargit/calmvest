@@ -43,9 +43,11 @@ def write_audit(db: Session, user: User, event: str, details: dict) -> None:
     db.add(AgentAuditEntry(user_id=user.id, event=event, details=details))
 
 
-def _require_password(user: User, password: str | None, code: str) -> None:
-    if not password or not verify_password(user.password_hash, password):
+def require_password(user: User, password: str | None, code: str) -> None:
+    if not password:
         raise http_error(403, code)
+    if not verify_password(user.password_hash, password):
+        raise http_error(403, "wrong_password")
 
 
 @router.get("/settings", response_model=AgentSettingsView)
@@ -71,7 +73,7 @@ def update_settings(body: AgentSettingsUpdate, user: User = Depends(current_user
         if getattr(body, name) != getattr(settings, name)
     }
     if any(new > old for old, new in changes.values()):
-        _require_password(user, body.password, "password_required_raise")
+        require_password(user, body.password, "password_required_raise")
 
     if changes:
         for name, (_, new) in changes.items():
@@ -86,7 +88,7 @@ def set_kill_switch(body: KillSwitchRequest, user: User = Depends(current_user),
     caps = limit_caps()
     settings = load_settings(db, user)
     if not body.active:
-        _require_password(user, body.password, "password_required_release")
+        require_password(user, body.password, "password_required_release")
     if settings.kill_switch != body.active:
         settings.kill_switch = body.active
         write_audit(db, user, "kill_switch_on" if body.active else "kill_switch_off", {})

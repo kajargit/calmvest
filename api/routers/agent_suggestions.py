@@ -14,8 +14,10 @@ from routers.agent import replace_targets, strategy_view, write_audit
 from routers.agent_proposals import utcnow
 from routers.auth import current_user
 from routers.broker import open_gateway, user_connection
+from routers.settings import provider_clients
 from services import allocation_ai, ibkr, markets
 from services.allocation_ai import AllocationAIError, AllocationAnswers, Candidate
+from services.api_keys import ProviderClients
 from services.messages import http_error, http_error_from, message
 
 logger = logging.getLogger(__name__)
@@ -67,16 +69,17 @@ async def _verified_candidates(connection: BrokerConnection, candidates: list[Ca
     return verified, rejected
 
 
-async def _build(answers: AllocationAnswers, connection: BrokerConnection) -> dict:
-    raw = await asyncio.to_thread(allocation_ai.ask_candidates, answers)
+async def _build(answers: AllocationAnswers, connection: BrokerConnection, clients: ProviderClients) -> dict:
+    claude = clients.anthropic_client
+    raw = await asyncio.to_thread(allocation_ai.ask_candidates, claude, answers)
     candidates, dropped = allocation_ai.normalize_candidates(raw)
     verified, unknown = await _verified_candidates(connection, candidates)
     dropped += unknown
     if not verified:
         raise AllocationAIError("no_valid_candidates")
-    research = list(await asyncio.gather(*(asyncio.to_thread(allocation_ai.research, c.symbol) for c in verified)))
-    notes = await asyncio.to_thread(allocation_ai.deep_research, answers, verified) if answers.deep_research else None
-    final = await asyncio.to_thread(allocation_ai.ask_allocation, answers, verified, research, notes)
+    research = list(await asyncio.gather(*(asyncio.to_thread(allocation_ai.research, c.symbol, clients) for c in verified)))
+    notes = await asyncio.to_thread(allocation_ai.deep_research, claude, answers, verified) if answers.deep_research else None
+    final = await asyncio.to_thread(allocation_ai.ask_allocation, claude, answers, verified, research, notes)
     targets = allocation_ai.validate_allocation(final, {c.symbol for c in verified})
     reasons = {t.symbol.strip().upper(): t.reason for t in final.targets}
     return dict(
@@ -96,10 +99,11 @@ async def create_suggestion(
     connection: BrokerConnection = Depends(user_connection),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
+    clients: ProviderClients = Depends(provider_clients),
 ):
     answers = AllocationAnswers(**body.model_dump(), language=user.language)
     try:
-        fields = await _build(answers, connection)
+        fields = await _build(answers, connection, clients)
     except AllocationAIError as e:
         raise http_error_from(502, e) from None
     except anthropic.APIError as e:

@@ -5,9 +5,6 @@ __pycache__
 .gitignore
 .env
 .env.*
-portfolio.json
-watchlist.json
-metals.json
 Dockerfile
 .dockerignore
 README.md

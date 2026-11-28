@@ -194,6 +194,21 @@ class SetupRequest(BaseModel):
     language: Language
 
 
+class BrokerMode(BaseModel):
+    mode: str
+
+
+class BrokerConnectionValues(BaseModel):
+    host: str = Field(min_length=1, max_length=255, pattern=r"^\S+$")
+    port: int = Field(ge=1, le=65535)
+    client_id: int = Field(ge=0)
+    account_id: str = Field(min_length=1, max_length=20, pattern=r"^\S+$")
+
+
+class BrokerConnectionUpdate(BrokerConnectionValues):
+    password: str | None = None
+
+
 class BrokerPosition(BaseModel):
     symbol: str
     sec_type: str
@@ -342,6 +357,32 @@ class AgentSuggestionView(BaseModel):
 
 
 class AgentAuditView(BaseModel):
+    id: int
+    created_at: datetime
+    event: str
+    details: dict
+
+
+ApiKeyProvider = Literal["finnhub", "anthropic"]
+
+
+class ApiKeyStatus(BaseModel):
+    provider: ApiKeyProvider
+    configured: bool
+    last4: str | None
+    updated_at: datetime | None
+
+
+class ApiKeyUpdate(BaseModel):
+    api_key: str = Field(min_length=1, max_length=500, pattern=r"^\S+$")
+    password: str | None = None
+
+
+class AgentAutomationSettings(BaseModel):
+    auto_proposals: bool
+
+
+class SettingsAuditView(BaseModel):
     id: int
     created_at: datetime
     event: str

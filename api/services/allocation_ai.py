@@ -2,11 +2,12 @@ import json
 import logging
 from dataclasses import dataclass
 
+import anthropic
 from pydantic import BaseModel
 
-from services import finnhub_service, markets, pricing
+from services import markets, pricing
+from services.api_keys import ProviderClients
 from services.agent_strategy import StrategyError, normalize_targets
-from services.claude_service import client
 from services.messages import CodedError, message
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ def _answers_text(answers: AllocationAnswers) -> str:
     )
 
 
-def _parse(output_format: type[BaseModel], effort: str, content: str, language: str):
+def _parse(client: anthropic.Anthropic, output_format: type[BaseModel], effort: str, content: str, language: str):
     response = client.messages.parse(
         model=MODEL,
         max_tokens=MAX_TOKENS,
@@ -102,13 +103,13 @@ def _parse(output_format: type[BaseModel], effort: str, content: str, language: 
     return response.parsed_output
 
 
-def ask_candidates(answers: AllocationAnswers) -> list[Candidate]:
+def ask_candidates(client: anthropic.Anthropic, answers: AllocationAnswers) -> list[Candidate]:
     content = (
         f"{_answers_text(answers)}\n\n"
         f"Paku 3–{MAX_CANDIDATES} kandidaati (aktsiad või ETF-id), mille hulgast sihtjaotus koostada. "
         "Iga kandidaadi juurde üks lause põhjendust. Sihtprotsente veel ära anna."
     )
-    return _parse(CandidateList, "medium", content, answers.language).candidates[:MAX_CANDIDATES]
+    return _parse(client, CandidateList, "medium", content, answers.language).candidates[:MAX_CANDIDATES]
 
 
 def normalize_candidates(candidates: list[Candidate]) -> tuple[list[Candidate], list[dict]]:
@@ -127,23 +128,24 @@ def normalize_candidates(candidates: list[Candidate]) -> tuple[list[Candidate], 
     return accepted, dropped
 
 
-def _news(symbol: str) -> list[str] | None:
+def _news(finnhub, symbol: str) -> list[str] | None:
     try:
-        items = finnhub_service.get_news(symbol, days=NEWS_DAYS)
+        items = finnhub.get_news(symbol, days=NEWS_DAYS)
     except Exception:
         logger.warning("Uudised %s: päring ebaõnnestus", symbol, exc_info=True)
         return None
     return [item.headline for item in items[:NEWS_PER_TICKER]]
 
 
-def research(symbol: str) -> dict:
+def research(symbol: str, clients: ProviderClients) -> dict:
     currency = markets.market_for(symbol).currency
-    base = {"symbol": symbol, "currency": currency, "price": pricing.stock_price(symbol, currency, {})}
+    base = {"symbol": symbol, "currency": currency, "price": pricing.stock_price(symbol, currency, {}, clients)}
     if currency != markets.US.currency:
         return base
-    profile = finnhub_service.get_profile(symbol)
-    metrics = finnhub_service.get_metrics(symbol)
-    recommendation = finnhub_service.get_recommendation(symbol)
+    finnhub = clients.finnhub
+    profile = finnhub.get_profile(symbol)
+    metrics = finnhub.get_metrics(symbol)
+    recommendation = finnhub.get_recommendation(symbol)
     return {
         **base,
         "name": profile.name if profile else None,
@@ -158,12 +160,12 @@ def research(symbol: str) -> dict:
             {k: recommendation.get(k) for k in ("strongBuy", "buy", "hold", "sell", "strongSell", "period")}
             if recommendation else None
         ),
-        "price_target": finnhub_service.get_price_target(symbol),
-        "news": _news(symbol),
+        "price_target": finnhub.get_price_target(symbol),
+        "news": _news(finnhub, symbol),
     }
 
 
-def deep_research(answers: AllocationAnswers, candidates: list[Candidate]) -> str:
+def deep_research(client: anthropic.Anthropic, answers: AllocationAnswers, candidates: list[Candidate]) -> str:
     symbols = ", ".join(c.symbol for c in candidates)
     messages: list = [{
         "role": "user",
@@ -193,7 +195,9 @@ def deep_research(answers: AllocationAnswers, candidates: list[Candidate]) -> st
     return text
 
 
-def ask_allocation(answers: AllocationAnswers, candidates: list[Candidate], data: list[dict], notes: str | None) -> FinalAllocation:
+def ask_allocation(
+    client: anthropic.Anthropic, answers: AllocationAnswers, candidates: list[Candidate], data: list[dict], notes: str | None,
+) -> FinalAllocation:
     candidate_lines = "\n".join(f"- {c.symbol}: {c.reason}" for c in candidates)
     content = (
         f"{_answers_text(answers)}\n\nKontrollitud kandidaadid:\n{candidate_lines}\n\n"
@@ -204,7 +208,7 @@ def ask_allocation(answers: AllocationAnswers, candidates: list[Candidate], data
         "seda toetavad. Protsendid täisarvudena, kokku täpselt 100. Iga tickeri juurde põhjendus (1–2 lauset), "
         "lisaks üldine kokkuvõte (2–3 lauset) ja 2–4 peamist riski."
     )
-    return _parse(FinalAllocation, "high", content, answers.language)
+    return _parse(client, FinalAllocation, "high", content, answers.language)
 
 
 def validate_allocation(allocation: FinalAllocation, allowed: set[str]) -> dict[str, float]:

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from services import allocation_ai
+from services.api_keys import ProviderClients
 from services.allocation_ai import AllocationAIError, Candidate, CandidateList, FinalAllocation, FinalTarget
 
 ANSWERS = allocation_ai.AllocationAnswers(horizon_years=15, risk_level=3, bonds_allowed=True, preferences="", deep_research=False, language="et")
@@ -31,9 +32,9 @@ def test_normalize_candidates_accepts_xetra_symbols():
 
 def test_xetra_research_uses_only_eur_price(monkeypatch):
     calls = []
-    monkeypatch.setattr(allocation_ai.pricing, "stock_price", lambda s, c, r: calls.append((s, c)) or 120.0)
-    monkeypatch.setattr(allocation_ai.finnhub_service, "get_profile", lambda s: pytest.fail("Finnhub called"))
-    assert allocation_ai.research("VWCE.DE") == {"symbol": "VWCE.DE", "currency": "EUR", "price": 120.0}
+    monkeypatch.setattr(allocation_ai.pricing, "stock_price", lambda s, c, r, clients: calls.append((s, c)) or 120.0)
+    no_keys = ProviderClients({})
+    assert allocation_ai.research("VWCE.DE", no_keys) == {"symbol": "VWCE.DE", "currency": "EUR", "price": 120.0}
     assert calls == [("VWCE.DE", "EUR")]
 
 
@@ -65,16 +66,15 @@ class FakeMessages:
         return self.responses.pop(0)
 
 
-def _fake_client(monkeypatch, *responses):
+def _fake_client(*responses):
     messages = FakeMessages(responses)
-    monkeypatch.setattr(allocation_ai, "client", SimpleNamespace(messages=messages))
-    return messages
+    return SimpleNamespace(messages=messages), messages
 
 
 def test_ask_candidates_uses_opus_with_structured_output(monkeypatch):
     parsed = CandidateList(candidates=[Candidate(symbol="VT", reason="lai")])
-    messages = _fake_client(monkeypatch, SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
-    assert allocation_ai.ask_candidates(ANSWERS) == parsed.candidates
+    client, messages = _fake_client(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
+    assert allocation_ai.ask_candidates(client, ANSWERS) == parsed.candidates
     call = messages.calls[0]
     assert call["model"] == "claude-opus-5-5"
     assert call["output_format"] is CandidateList
@@ -87,16 +87,16 @@ def test_ask_candidates_uses_opus_with_structured_output(monkeypatch):
     (SimpleNamespace(stop_reason="end_turn", parsed_output=None), "ai_incomplete"),
 ])
 def test_bad_ai_response_fails_loudly(monkeypatch, response, message):
-    _fake_client(monkeypatch, response)
+    client, _ = _fake_client(response)
     with pytest.raises(AllocationAIError, match=message):
-        allocation_ai.ask_candidates(ANSWERS)
+        allocation_ai.ask_candidates(client, ANSWERS)
 
 
 def test_deep_research_continues_after_pause_turn(monkeypatch):
     paused = SimpleNamespace(stop_reason="pause_turn", content=[SimpleNamespace(type="server_tool_use")])
     done = SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="VT: lai fond.")])
-    messages = _fake_client(monkeypatch, paused, done)
-    notes = allocation_ai.deep_research(ANSWERS, [Candidate(symbol="VT", reason="")])
+    client, messages = _fake_client(paused, done)
+    notes = allocation_ai.deep_research(client, ANSWERS, [Candidate(symbol="VT", reason="")])
     assert notes == "VT: lai fond."
     assert messages.calls[0]["tools"][0]["type"] == "web_search_20260209"
     assert messages.calls[1]["messages"][-1] == {"role": "assistant", "content": paused.content}

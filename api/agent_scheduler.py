@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
@@ -11,6 +10,7 @@ from sqlalchemy.orm import Session
 from db import get_engine
 from db_models import AgentProposal, AgentSettings, AgentStrategy, AgentStrategyTarget, BrokerConnection, User
 from routers.agent_proposals import TRIGGER_SCHEDULE, create_proposal, expire_stale, pending_proposal, utcnow
+from routers.settings import load_clients
 from services import markets
 
 logger = logging.getLogger(__name__)
@@ -18,19 +18,11 @@ logger = logging.getLogger(__name__)
 SCHEDULE_INTERVAL = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=1)
 TICK_SECONDS = 60
-ENABLED_VALUES = {"true": True, "false": False}
-
-
-def scheduler_enabled() -> bool:
-    raw = os.environ.get("AGENT_SCHEDULER_ENABLED")
-    if raw not in ENABLED_VALUES:
-        raise RuntimeError(f"AGENT_SCHEDULER_ENABLED must be 'true' or 'false', got {raw!r}")
-    return ENABLED_VALUES[raw]
 
 
 def _strategy_ready(db: Session, user: User) -> bool:
     settings = db.scalar(select(AgentSettings).where(AgentSettings.user_id == user.id))
-    if settings is None or settings.kill_switch:
+    if settings is None or settings.kill_switch or not settings.auto_proposals:
         return False
     strategy = db.scalar(select(AgentStrategy).where(AgentStrategy.user_id == user.id))
     if strategy is None or strategy.amount_per_proposal_eur <= 0:
@@ -67,7 +59,7 @@ class AgentScheduler:
                     db.commit()
                     continue
                 try:
-                    proposal = await create_proposal(db, user, connection, TRIGGER_SCHEDULE, now)
+                    proposal = await create_proposal(db, user, connection, load_clients(db, user), TRIGGER_SCHEDULE, now)
                 except (HTTPException, OSError, RuntimeError) as e:
                     db.rollback()
                     detail = e.detail if isinstance(e, HTTPException) else str(e)
