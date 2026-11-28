@@ -57,7 +57,14 @@ function confirmBlockedLines(entry: AgentAuditEntry): string[] {
   return Array.isArray(violations) ? violations.map(v => messageText(v as ServerMessage | string)) : []
 }
 
+function brokerConnectionLines(entry: AgentAuditEntry): string[] {
+  const values = entry.details.new as { host: string; port: number; client_id: number; account_id: string } | undefined
+  if (!values) return []
+  return [t('audit.brokerConnection', { address: `${values.host}:${values.port}`, clientId: values.client_id, account: values.account_id })]
+}
+
 function changeLines(entry: AgentAuditEntry): string[] {
+  if (entry.event === 'broker_connection_changed') return brokerConnectionLines(entry)
   if (entry.event === 'strategy_changed') return strategyLines(entry)
   if (entry.event === 'strategy_suggested') return [fmtTargets((entry.details.targets ?? {}) as Record<string, number>)]
   if (entry.event === 'order_submitted') return proposalLines(entry)

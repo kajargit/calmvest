@@ -178,6 +178,17 @@ export interface BrokerPosition {
   unrealized_pnl: number | null
 }
 
+export interface BrokerMode {
+  mode: string
+}
+
+export interface BrokerConnection {
+  host: string
+  port: number
+  client_id: number
+  account_id: string
+}
+
 export interface BrokerAccount {
   account: string
   mode: string
@@ -186,12 +197,12 @@ export interface BrokerAccount {
   positions: BrokerPosition[]
 }
 
-export type AppView = 'dashboard' | 'stocks' | 'agent' | 'portfolio' | 'news' | 'sectors' | 'calendars' | 'tools' | 'learn' | 'about'
+export type AppView = 'dashboard' | 'stocks' | 'agent' | 'portfolio' | 'news' | 'sectors' | 'calendars' | 'tools' | 'learn' | 'about' | 'settings'
 
 export type IconName =
   | 'home' | 'bot' | 'briefcase' | 'trending' | 'newspaper' | 'pie'
   | 'calendar' | 'calculator' | 'book' | 'info' | 'plus' | 'logout'
-  | 'layers' | 'activity' | 'flag' | 'percent' | 'globe' | 'alert' | 'gauge' | 'eye'
+  | 'layers' | 'activity' | 'flag' | 'percent' | 'globe' | 'alert' | 'gauge' | 'eye' | 'settings'
 
 export interface MarketIndex {
   name: string
@@ -322,6 +333,19 @@ export interface AgentSuggestion {
   targets: { symbol: string; target_pct: number; reason: string }[]
   summary: string
   risks: string[]
+}
+
+export type ApiKeyProvider = 'finnhub' | 'anthropic'
+
+export interface ApiKeyStatus {
+  provider: ApiKeyProvider
+  configured: boolean
+  last4: string | null
+  updated_at: string | null
+}
+
+export interface AgentAutomation {
+  auto_proposals: boolean
 }
 
 export interface AgentAuditEntry {

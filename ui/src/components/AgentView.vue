@@ -2,40 +2,26 @@
 import { t, intlLocale } from '../i18n'
 import PageHeader from './PageHeader.vue'
 import { ref, onMounted } from 'vue'
-import axios from 'axios'
-import type { AgentSettings, BrokerAccount } from '../types'
-import { getAgentSettings, getBrokerAccount, setKillSwitch } from '../api'
+import type { AgentSettings, AppView } from '../types'
+import { getAgentSettings, setKillSwitch } from '../api'
 import { apiErrorMessage } from '../agentLimits'
 import AgentLimits from './AgentLimits.vue'
 import AgentStrategy from './AgentStrategy.vue'
 import AgentProposals from './AgentProposals.vue'
 import AgentOrders from './AgentOrders.vue'
 import AgentAuditLog from './AgentAuditLog.vue'
+import PasswordInput from './PasswordInput.vue'
+import BrokerConnectionStatus from './BrokerConnectionStatus.vue'
+import { useBrokerStatus } from '../composables/useBrokerStatus'
 
-type ConnectionState = 'loading' | 'connected' | 'not-configured' | 'unreachable' | 'wrong-account' | 'error'
+const emit = defineEmits<{ select: [view: AppView] }>()
+
 type AgentTab = 'overview' | 'proposals' | 'orders' | 'strategy' | 'limits' | 'log'
 
 const TABS: AgentTab[] = ['overview', 'proposals', 'orders', 'strategy', 'limits', 'log']
 
-const ERROR_STATES: Record<number, ConnectionState> = {
-  404: 'not-configured',
-  503: 'unreachable',
-  409: 'wrong-account',
-}
-
-const STATUS_TONES: Record<ConnectionState, string> = {
-  'loading': 'pending',
-  'connected': 'ok',
-  'not-configured': 'warn',
-  'unreachable': 'error',
-  'wrong-account': 'error',
-  'error': 'error',
-}
-
 const tab = ref<AgentTab>('overview')
-const state = ref<ConnectionState>('loading')
-const account = ref<BrokerAccount | null>(null)
-const checkedAt = ref<Date | null>(null)
+const { state, account, checkedAt, mode, load, loadMode } = useBrokerStatus()
 
 const settings = ref<AgentSettings | null>(null)
 const settingsError = ref('')
@@ -43,20 +29,6 @@ const releasing = ref(false)
 const releasePassword = ref('')
 const killSwitchBusy = ref(false)
 const killSwitchError = ref('')
-
-async function load() {
-  state.value = 'loading'
-  try {
-    account.value = await getBrokerAccount()
-    state.value = 'connected'
-  } catch (e) {
-    account.value = null
-    const status = axios.isAxiosError(e) ? e.response?.status : undefined
-    state.value = (status && ERROR_STATES[status]) || 'error'
-  } finally {
-    checkedAt.value = new Date()
-  }
-}
 
 async function loadSettings() {
   settingsError.value = ''
@@ -95,12 +67,9 @@ function sortedEntries(values: Record<string, number>) {
   return Object.entries(values).sort(([a], [b]) => a.localeCompare(b))
 }
 
-function fmtTime(d: Date) {
-  return d.toLocaleTimeString(intlLocale.value, { hour: '2-digit', minute: '2-digit' })
-}
-
 onMounted(() => {
   load()
+  loadMode()
   loadSettings()
 })
 </script>
@@ -109,7 +78,7 @@ onMounted(() => {
   <div class="portfolio-view agent-view">
     <PageHeader :title="t('agent.title')" icon="bot" :description="t('agent.description')">
       <template #meta>
-        <span v-if="account" class="agent-mode-badge">{{ account.mode.toUpperCase() }}</span>
+        <span v-if="mode" class="agent-mode-badge" :title="mode === 'paper' ? t('agent.broker.paperMode') : undefined">{{ mode.toUpperCase() }}</span>
         <span v-if="settings" :class="['status-pill', settings.kill_switch ? 'status-pill--error' : 'status-pill--ok']">
           <span class="status-pill-dot"></span>{{ settings.kill_switch ? t('agent.stopped') : t('agent.active') }}
         </span>
@@ -148,7 +117,7 @@ onMounted(() => {
         <form v-else class="agent-release-form" @submit.prevent="changeKillSwitch(false)">
           <label class="agent-limit-field">
             <span class="agent-limit-label">{{ t('agent.password') }}</span>
-            <input v-model="releasePassword" class="ticker-input" type="password" autocomplete="current-password" />
+            <PasswordInput v-model="releasePassword" autocomplete="current-password" />
           </label>
           <button class="btn-primary" type="submit" :disabled="!releasePassword || killSwitchBusy">{{ t('agent.release') }}</button>
           <button class="btn-secondary-sm" type="button" @click="cancelRelease">{{ t('shared.cancel') }}</button>
@@ -157,28 +126,10 @@ onMounted(() => {
       </div>
 
       <div class="panel agent-connection">
-        <div class="agent-connection-head">
-          <span class="panel-title">{{ t('agent.connection') }}</span>
-          <span :class="['status-pill', `status-pill--${STATUS_TONES[state]}`]">
-            <span class="status-pill-dot"></span>{{ t(`agent.status.${state}`) }}
-          </span>
-          <span v-if="checkedAt && state !== 'loading'" class="agent-checked-at">{{ t('agent.checkedAt', { time: fmtTime(checkedAt) }) }}</span>
-        </div>
-
-        <p v-if="state === 'loading'" class="loading">{{ t('agent.connectingGateway') }}</p>
-        <template v-else-if="state === 'connected' && account">
-          <p class="agent-connection-text">{{ t('agent.brokerAccount') }} <strong>{{ account.account }}</strong></p>
-        </template>
-        <p v-else-if="state === 'not-configured'" class="agent-connection-text">
-          {{ t('agent.notConfigured') }} <code>manage.py broker-connect</code>.
-        </p>
-        <p v-else-if="state === 'unreachable'" class="error-text">
-          {{ t('agent.unreachable') }}
-        </p>
-        <p v-else-if="state === 'wrong-account'" class="error-text">
-          {{ t('agent.wrongAccount') }}
-        </p>
-        <p v-else class="error-text">{{ t('agent.accountFailed') }}</p>
+        <BrokerConnectionStatus :title="t('agent.connection')" :state="state" :account="account" :checked-at="checkedAt" />
+        <button v-if="state !== 'loading'" class="btn-secondary-sm agent-connection-settings" @click="emit('select', 'settings')">
+          {{ state === 'not-configured' ? t('agent.connectInSettings') : t('agent.changeInSettings') }}
+        </button>
       </div>
 
       <template v-if="state === 'connected' && account">

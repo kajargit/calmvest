@@ -24,6 +24,7 @@ import portfolioTotals from './portfolioTotals'
 import dashboard from './dashboard'
 import stock from './stock'
 import shared from './shared'
+import settings from './settings'
 
 export const messagesEt = {
   ...common.et,
@@ -52,6 +53,7 @@ export const messagesEt = {
   dashboard: dashboard.et,
   stock: stock.et,
   shared: shared.et,
+  settings: settings.et,
 }
 
 export type Messages = typeof messagesEt
@@ -83,4 +85,5 @@ export const messagesEn: Messages = {
   dashboard: dashboard.en,
   stock: stock.en,
   shared: shared.en,
+  settings: settings.en,
 }

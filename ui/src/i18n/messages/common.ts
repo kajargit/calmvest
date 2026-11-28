@@ -43,6 +43,7 @@ const et = {
     tools: 'Tööriistad',
     learn: 'Õpi',
     about: 'Info',
+    settings: 'Seaded',
   },
   userMenu: {
     open: 'Kasutaja menüü: {username}',
@@ -96,6 +97,7 @@ const en: typeof et = {
     tools: 'Tools',
     learn: 'Learn',
     about: 'About',
+    settings: 'Settings',
   },
   userMenu: {
     open: 'User menu: {username}',

@@ -24,11 +24,14 @@ import LearnView from './components/LearnView.vue'
 import WatchlistView from './components/WatchlistView.vue'
 import AgentView from './components/AgentView.vue'
 import DashboardView from './components/DashboardView.vue'
+import SettingsView from './components/SettingsView.vue'
 import type { AppView, StockQuote, NewsWithAnalysis, StockAnalysis, CompanyProfile, KeyMetrics, InsiderTransaction, Dividend, EarningsEvent, IPOEvent } from './types'
 import { getQuote, getProfile, getNews, getAnalysis, getMetrics, getInsider, getDividends, getEarnings } from './api'
 import { watchlistTickers, addTickerToWatchlist } from './composables/useWatchlist'
 import { showOverlay, isStuck } from './composables/useLoadingOverlay'
-import { currentUser, sessionChecked, checkSession, logout } from './composables/useAuth'
+import { currentUser, sessionChecked, checkSession, logout, accountJustCreated } from './composables/useAuth'
+import { missingApiKey, clearMissingApiKey } from './composables/useMissingApiKey'
+import { messageText } from './serverMessages'
 
 
 const view = ref<AppView>('dashboard')
@@ -146,7 +149,20 @@ async function onLogout() {
   await logout()
 }
 
-watch(currentUser, user => { if (!user) selectView('dashboard') })
+watch(currentUser, user => {
+  if (!user) {
+    clearMissingApiKey()
+    selectView('dashboard')
+  } else if (accountJustCreated.value) {
+    accountJustCreated.value = false
+    selectView('settings')
+  }
+})
+
+function openSettingsForMissingKey() {
+  clearMissingApiKey()
+  selectView('settings')
+}
 
 onMounted(checkSession)
 onUnmounted(() => observer?.disconnect())
@@ -165,6 +181,11 @@ onUnmounted(() => observer?.disconnect())
       />
 
       <main class="main-content">
+        <div v-if="missingApiKey" class="api-key-banner" role="alert">
+          <span>{{ messageText({ code: 'api_key_missing', params: { provider: missingApiKey } }) }}</span>
+          <button class="btn-primary" @click="openSettingsForMissingKey">{{ t('settings.openSettings') }}</button>
+          <button class="api-key-banner-close" :aria-label="t('settings.dismiss')" @click="clearMissingApiKey()">×</button>
+        </div>
         <Transition name="overlay-fade">
           <div v-if="showOverlay" class="loading-overlay">
             <div class="loading-spinner"></div>
@@ -174,7 +195,8 @@ onUnmounted(() => observer?.disconnect())
 
         <DashboardView v-if="view === 'dashboard'" @select="selectView" @open-ticker="loadTicker" />
         <AboutView v-else-if="view === 'about'" />
-        <AgentView v-else-if="view === 'agent'" />
+        <SettingsView v-else-if="view === 'settings'" />
+        <AgentView v-else-if="view === 'agent'" @select="selectView" />
         <PortfolioView v-else-if="view === 'portfolio'" />
         <WatchlistFeed v-else-if="view === 'news'" @select="loadTicker" />
         <SectorOverview v-else-if="view === 'sectors'" @select="loadTicker" />

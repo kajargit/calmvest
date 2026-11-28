@@ -12,7 +12,7 @@ defineProps<{ active: AppView; username: string }>()
 const emit = defineEmits<{ select: [view: AppView]; logout: [] }>()
 
 
-const ITEMS: { view: Exclude<AppView, 'about'>; icon: IconName }[] = [
+const ITEMS: { view: Exclude<AppView, 'about' | 'settings'>; icon: IconName }[] = [
   { view: 'dashboard', icon: 'home' },
   { view: 'agent', icon: 'bot' },
   { view: 'portfolio', icon: 'briefcase' },
@@ -58,7 +58,16 @@ function onLogout() {
     </button>
 
     <button
-      :class="['rail-item', 'rail-item--bottom', { active: active === 'about' }]"
+      :class="['rail-item', 'rail-item--bottom', { active: active === 'settings' }]"
+      :aria-current="active === 'settings' ? 'page' : undefined"
+      @click="emit('select', 'settings')"
+    >
+      <Icon name="settings" />
+      <span class="rail-label">{{ t('nav.settings') }}</span>
+    </button>
+
+    <button
+      :class="['rail-item', { active: active === 'about' }]"
       :aria-current="active === 'about' ? 'page' : undefined"
       @click="emit('select', 'about')"
     >

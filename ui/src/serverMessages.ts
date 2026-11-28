@@ -17,6 +17,12 @@ function metalName(metal: unknown) {
   return metal === 'gold' ? t('portfolio.gold') : metal === 'silver' ? t('portfolio.silver') : String(metal)
 }
 
+const PROVIDER_NAMES: Record<string, string> = { finnhub: 'Finnhub', anthropic: 'Anthropic' }
+
+export function providerName(provider: unknown): string {
+  return PROVIDER_NAMES[String(provider)] ?? String(provider)
+}
+
 function limitLabel(field: unknown) {
   const key = `agentLimits.${String(field)}.label`
   return i18n.global.te(key) ? t(key as MessageKey) : String(field)
@@ -28,6 +34,7 @@ function formatParam(name: string, value: unknown): string {
   if (name === 'violations' && Array.isArray(value)) return value.map(v => messageText(v as ServerMessage)).join('; ')
   if (name === 'error' && isServerMessage(value)) return messageText(value)
   if (name === 'field') return limitLabel(value)
+  if (name === 'provider') return providerName(value)
   if (name === 'metals' && Array.isArray(value)) return value.map(metalName).join(', ')
   if (Array.isArray(value)) return value.join(', ')
   if (value === '' || value === null || value === undefined) return '—'

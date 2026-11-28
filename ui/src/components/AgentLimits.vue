@@ -4,6 +4,7 @@ import { ref, computed, watch } from 'vue'
 import type { AgentLimitValues, AgentSettings } from '../types'
 import { updateAgentSettings } from '../api'
 import { LIMIT_FIELDS, apiErrorMessage, fmtLimit, pickLimits, type LimitField } from '../agentLimits'
+import PasswordInput from './PasswordInput.vue'
 
 const props = defineProps<{ settings: AgentSettings }>()
 const emit = defineEmits<{ saved: [settings: AgentSettings] }>()
@@ -93,13 +94,13 @@ async function save() {
       <div class="agent-limits-actions">
         <label v-if="raises" class="agent-limit-field agent-limit-password">
           <span class="agent-limit-label">{{ t('limits.password') }}</span>
-          <input v-model="password" class="ticker-input" type="password" autocomplete="current-password" />
-          <span class="agent-limit-hint">{{ t('limits.passwordHint') }}</span>
+          <PasswordInput v-model="password" autocomplete="current-password" />
         </label>
         <button class="btn-primary" type="submit" :disabled="!canSave">{{ saving ? t('shared.saving') : t('shared.save') }}</button>
         <button v-if="changed" class="btn-secondary-sm" type="button" @click="resetForm(settings)">{{ t('shared.cancel') }}</button>
         <span v-if="savedAt && !changed" class="dash-muted">{{ t('limits.savedAt', { time: savedAt.toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' }) }) }}</span>
       </div>
+      <span v-if="raises" class="agent-limit-hint agent-limits-actions-hint">{{ t('limits.passwordHint') }}</span>
       <p v-if="error" class="error-text">{{ error }}</p>
     </form>
   </div>

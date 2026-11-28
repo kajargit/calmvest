@@ -7,6 +7,7 @@ import { applyLanguage, type Language } from '../i18n'
 export const currentUser = ref<CurrentUser | null>(null)
 export const sessionChecked = ref(false)
 export const needsSetup = ref(false)
+export const accountJustCreated = ref(false)
 export const authError = ref<'' | 'auth.serverUnreachable'>('')
 
 setUnauthorizedHandler(() => { currentUser.value = null })
@@ -49,7 +50,9 @@ export async function login(username: string, password: string, chosenLanguage: 
 }
 
 export async function setupAccount(username: string, password: string, language: Language) {
-  signedIn(await createAccount(username, password, language))
+  const user = await createAccount(username, password, language)
+  accountJustCreated.value = true
+  signedIn(user)
   needsSetup.value = false
   authError.value = ''
 }

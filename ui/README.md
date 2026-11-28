@@ -52,12 +52,13 @@ ui/
 │   ├── api.ts                     # Kõik API kutsed backendile (Axios; `dashboardApi` ilma laadimisekraanita)
 │   ├── types.ts                   # TypeScript tüübid
 │   ├── style.css                  # Kõik stiilid ühes failis
-│   ├── composables/               # useAuth, useWatchlist, usePortfolioTotals, useLoadingOverlay
+│   ├── composables/               # useAuth, useWatchlist, usePortfolioTotals, useLoadingOverlay, useBrokerStatus, useMissingApiKey
 │   └── components/
 │       ├── AppRail.vue            # Ikoonirada vasakul (navigatsioon, kasutaja menüü)
 │       ├── Icon.vue               # Joonikoonid
 │       ├── DashboardView.vue      # Avaleht (portfell, agent, turg, jälgimisloend, sündmused, uudised)
-│       ├── AgentView.vue          # Agent: IBKR ühendus, raha, positsioonid
+│       ├── AgentView.vue          # Agent: ühenduse olek, raha, positsioonid, sakid
+│       ├── SettingsView.vue       # Seaded: API võtmed, IBKR ühendus, automaatika, seadete logi
 │       ├── PortfolioView.vue      # Portfell (käsitsi + IBKR, valuutad, P&L, AI analüüs)
 │       ├── WatchlistView.vue      # Jälgimisloend (lisamine, haldus)
 │       ├── WatchlistSidebar.vue   # Kompaktne jälgimisloend aktsia detailvaate kõrval

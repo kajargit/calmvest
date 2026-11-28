@@ -1,6 +1,7 @@
 import axios from 'axios'
-import type { StockQuote, NewsWithAnalysis, StockAnalysis, CompanyProfile, KeyMetrics, InsiderTransaction, Dividend, EarningsEvent, IPOEvent, PortfolioPosition, PriceTarget, SectorData, ForexRates, MetalPosition, MetalPrices, CurrentUser, BrokerAccount, MarketIndex, FearGreed, WatchlistNewsItem, AgentSettings, AgentLimitValues, AgentAuditEntry, AgentStrategy, AgentProposal, AgentOrder, AgentSuggestion, AllocationRequest } from './types'
+import type { StockQuote, NewsWithAnalysis, StockAnalysis, CompanyProfile, KeyMetrics, InsiderTransaction, Dividend, EarningsEvent, IPOEvent, PortfolioPosition, PriceTarget, SectorData, ForexRates, MetalPosition, MetalPrices, CurrentUser, BrokerAccount, BrokerConnection, BrokerMode, ApiKeyProvider, ApiKeyStatus, AgentAutomation, MarketIndex, FearGreed, WatchlistNewsItem, AgentSettings, AgentLimitValues, AgentAuditEntry, AgentStrategy, AgentProposal, AgentOrder, AgentSuggestion, AllocationRequest } from './types'
 import { incrementLoading, decrementLoading } from './composables/useLoadingOverlay'
+import { reportMissingApiKey } from './composables/useMissingApiKey'
 
 const http = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' })
 
@@ -19,6 +20,7 @@ http.interceptors.response.use(
   e => {
     decrementLoading()
     if (isSessionExpired(e)) onUnauthorized()
+    reportMissingApiKey(e)
     return Promise.reject(e)
   }
 )
@@ -26,6 +28,7 @@ backgroundHttp.interceptors.response.use(
   r => r,
   e => {
     if (isSessionExpired(e)) onUnauthorized()
+    reportMissingApiKey(e)
     return Promise.reject(e)
   }
 )
@@ -198,6 +201,33 @@ export const getAgentAudit = () =>
 
 export const getBrokerAccount = () =>
   http.get<BrokerAccount>('/broker/account').then(r => r.data)
+
+export const getApiKeys = () =>
+  http.get<ApiKeyStatus[]>('/settings/api-keys').then(r => r.data)
+
+export const updateApiKey = (provider: ApiKeyProvider, apiKey: string, password: string) =>
+  http.put<ApiKeyStatus>(`/settings/api-keys/${provider}`, { api_key: apiKey, password }).then(r => r.data)
+
+export const checkApiKey = (provider: ApiKeyProvider) =>
+  http.post(`/settings/api-keys/${provider}/check`).then(() => undefined)
+
+export const getAgentAutomation = () =>
+  http.get<AgentAutomation>('/settings/agent').then(r => r.data)
+
+export const updateAgentAutomation = (automation: AgentAutomation) =>
+  http.put<AgentAutomation>('/settings/agent', automation).then(r => r.data)
+
+export const getSettingsAudit = () =>
+  http.get<AgentAuditEntry[]>('/settings/audit').then(r => r.data)
+
+export const getBrokerMode = () =>
+  http.get<BrokerMode>('/broker/mode').then(r => r.data)
+
+export const getBrokerConnection = () =>
+  http.get<BrokerConnection>('/broker/connection').then(r => r.data)
+
+export const updateBrokerConnection = (connection: BrokerConnection, password: string) =>
+  http.put<BrokerConnection>('/broker/connection', { ...connection, password }).then(r => r.data)
 
 export const dashboardApi = {
   portfolio: () => backgroundHttp.get<PortfolioPosition[]>('/portfolio').then(r => r.data),

@@ -1037,17 +1037,38 @@ body {
 
 /* Agent */
 .agent-view .panel { margin-bottom: 16px; }
+.settings-view .panel { margin-bottom: 16px; }
+.api-key-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 24px 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--accent-subtle); border: 1px solid var(--accent-border); color: var(--text); font-size: var(--text-sm); }
+.api-key-banner span { flex: 1; min-width: 220px; }
+.api-key-banner-close { border: none; background: none; color: var(--text-muted); font-size: var(--text-lg); line-height: 1; cursor: pointer; padding: 4px 8px; }
+.settings-key { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; }
+.settings-key + .settings-key { border-top: 1px solid var(--border); }
+.settings-key-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.settings-key-name { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
+.settings-key-actions { display: flex; gap: 8px; margin-left: auto; }
+.settings-key .agent-checked-at { margin-left: 0; }
+.settings-check-ok { margin: 0; font-size: var(--text-sm); color: var(--pos-text); }
+.settings-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.settings-toggle input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+.settings-toggle-text { display: flex; flex-direction: column; gap: 2px; }
 .agent-mode-badge { font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; border-radius: var(--radius-xs); background: var(--accent-subtle); color: var(--accent); border: 1px solid var(--accent-border); }
 .agent-connection-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .agent-checked-at { margin-left: auto; font-size: var(--text-xs); color: var(--text-muted); }
 .agent-connection-text { font-size: var(--text-sm); color: var(--text); margin: 0; }
 .agent-connection-head .status-pill { margin-left: 0; }
+.agent-connection-settings { margin-top: 12px; }
 .agent-settings-error { margin: 0 24px 12px; }
 .agent-kill-switch { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .agent-kill-switch--on { border: 1px solid var(--neg-subtle); background: color-mix(in srgb, var(--neg-subtle) 35%, var(--surface)); }
 .agent-kill-switch-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 240px; }
 .agent-kill-switch .error-text { flex-basis: 100%; margin: 0; }
 .agent-release-form { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.agent-broker { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.agent-broker .agent-limits-grid { width: 100%; }
+.agent-broker-intro { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.agent-broker-intro .portfolio-form-title { margin: 0; }
+.agent-broker-title { display: flex; align-items: center; gap: 8px; }
+.agent-broker-steps { margin: 0; padding-left: 20px; font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.55; }
 .btn-danger {
   background: var(--neg);
   color: var(--text-on-accent);
@@ -1063,6 +1084,7 @@ body {
 .agent-limits-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
 .agent-limits-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px 20px; }
 .agent-limit-field { display: flex; flex-direction: column; gap: 4px; }
+.agent-limit-field > .ticker-input { flex: none; }
 .agent-limit-label { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
 .agent-limit-input-row { display: flex; align-items: center; gap: 8px; }
 .agent-limit-unit { font-size: var(--text-sm); color: var(--text-muted); min-width: 18px; }
@@ -1071,6 +1093,7 @@ body {
 .agent-limit-field input[aria-invalid="true"] { border-color: var(--neg); }
 .agent-limits-actions { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .agent-limit-password { min-width: 220px; }
+.agent-limits-actions-hint { grid-column: 1 / -1; margin-top: -10px; }
 .agent-limits-grid .error-text { grid-column: 1 / -1; margin: 0; }
 .agent-strategy { display: flex; flex-direction: column; gap: 20px; }
 .agent-strategy-amount { max-width: 280px; }
@@ -1633,8 +1656,9 @@ body {
 .login-input:hover { border-color: var(--text-muted); }
 .login-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-subtle); }
 
-.login-password { position: relative; display: block; }
+.login-password, .password-field { position: relative; display: block; }
 .login-password .login-input { padding-right: 44px; }
+.password-field .ticker-input { padding-right: 44px; width: 100%; box-sizing: border-box; }
 .login-password-toggle {
   position: absolute;
   top: 50%;
