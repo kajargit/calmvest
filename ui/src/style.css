@@ -1132,6 +1132,8 @@ body {
 .agent-proposal-check { margin: 0; font-size: var(--text-sm); color: var(--pos-text); }
 .agent-proposal-violations { margin: 0; padding-left: 20px; font-size: var(--text-sm); color: var(--neg-text); }
 .agent-proposal-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agent-proposal-error { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.agent-proposal-error p { margin: 0; }
 .agent-proposal-sent { margin: 0 0 12px; font-size: var(--text-sm); color: var(--pos-text); }
 .agent-proposal-trigger { display: block; font-size: var(--text-xs); }
 .agent-proposal-note { font-size: var(--text-sm); max-width: 360px; }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { t, intlLocale } from '../i18n'
 import { ref, computed, onMounted } from 'vue'
+import axios from 'axios'
 import type { AgentOrder, AgentProposal, ProposalStatus } from '../types'
-import { confirmAgentProposal, getAgentProposals, rejectAgentProposal, runAgentProposal } from '../api'
+import { confirmAgentProposal, getAgentAutomation, getAgentProposals, rejectAgentProposal, runAgentProposal } from '../api'
 import { apiErrorMessage, fmtLimit } from '../agentLimits'
 import { fmtPrice, orderStatus } from '../agentOrders'
 import { messageText } from '../serverMessages'
@@ -24,6 +25,9 @@ const rejecting = ref(false)
 const confirming = ref(false)
 const lastOrder = ref<AgentOrder | null>(null)
 const error = ref('')
+const actionError = ref('')
+const marketClosed = ref(false)
+const autoProposals = ref<boolean | null>(null)
 const confirmPassword = ref('')
 const { mode } = useTradingMode()
 const isLive = computed(() => mode.value === 'live')
@@ -48,6 +52,21 @@ const latestBlocked = computed(() => {
   return latest?.status === 'blocked' ? latest : null
 })
 
+function blockedByClosedMarket(e: unknown) {
+  if (!axios.isAxiosError(e)) return false
+  const detail = e.response?.data?.detail
+  return detail?.code === 'confirm_blocked'
+    && (detail.params?.violations ?? []).some((v: { code: string }) => v.code === 'market_closed')
+}
+
+async function loadAutomation() {
+  try {
+    autoProposals.value = (await getAgentAutomation()).auto_proposals
+  } catch {
+    autoProposals.value = null
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -63,6 +82,8 @@ async function load() {
 async function run() {
   running.value = true
   error.value = ''
+  actionError.value = ''
+  marketClosed.value = false
   lastOrder.value = null
   try {
     const created = await runAgentProposal()
@@ -76,12 +97,14 @@ async function run() {
 
 async function confirm(proposal: AgentProposal) {
   confirming.value = true
-  error.value = ''
+  actionError.value = ''
+  marketClosed.value = false
   try {
     lastOrder.value = await confirmAgentProposal(proposal.id, isLive.value ? confirmPassword.value : undefined)
     confirmPassword.value = ''
   } catch (e) {
-    error.value = apiErrorMessage(e, 'proposals.confirmFailed')
+    actionError.value = apiErrorMessage(e, 'proposals.confirmFailed')
+    marketClosed.value = blockedByClosedMarket(e)
   } finally {
     confirming.value = false
     await load()
@@ -90,12 +113,13 @@ async function confirm(proposal: AgentProposal) {
 
 async function reject(proposal: AgentProposal) {
   rejecting.value = true
-  error.value = ''
+  actionError.value = ''
+  marketClosed.value = false
   try {
     const updated = await rejectAgentProposal(proposal.id)
     proposals.value = proposals.value.map(p => (p.id === updated.id ? updated : p))
   } catch (e) {
-    error.value = apiErrorMessage(e, 'proposals.rejectFailed')
+    actionError.value = apiErrorMessage(e, 'proposals.rejectFailed')
     await load()
   } finally {
     rejecting.value = false
@@ -119,7 +143,10 @@ function note(p: AgentProposal) {
   return p.violations.length ? p.violations.map(messageText).join('; ') : p.reason ? messageText(p.reason) : ''
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadAutomation()
+})
 </script>
 
 <template>
@@ -128,13 +155,15 @@ onMounted(load)
       <div class="agent-limits-head">
         <h3 class="panel-title">{{ t('proposals.title') }}</h3>
         <span class="dash-muted">{{ t('proposals.intro') }}</span>
-        <span v-if="!loading" class="dash-muted">{{ t('proposals.schedule', { next: nextAuto }) }}</span>
+        <span v-if="!loading && autoProposals" class="dash-muted">{{ t('proposals.schedule', { next: nextAuto }) }}</span>
+        <span v-else-if="!loading && autoProposals === false" class="dash-muted">{{ t('proposals.autoOff') }}</span>
       </div>
       <button class="btn-primary" :disabled="running || !!pending || loading" @click="run">
         {{ running ? t('proposals.calculating') : t('proposals.runNow') }}
       </button>
     </div>
     <p v-if="error" class="error-text">{{ error }}</p>
+    <p v-if="actionError && !pending && !loading" class="error-text" role="alert">{{ actionError }}</p>
     <p v-if="lastOrder" class="agent-proposal-sent">
       {{ t('proposals.orderSent', { quantity: lastOrder.quantity, symbol: lastOrder.symbol, price: fmtPrice(lastOrder.limit_price, lastOrder.currency) }) }}
       {{ orderStatus(lastOrder.status).label }}<template v-if="lastOrder.message"> · {{ lastOrder.message }}</template>.
@@ -168,6 +197,10 @@ onMounted(load)
           </button>
           <button class="btn-secondary-sm" :disabled="confirming || rejecting" @click="reject(pending)">{{ t('proposals.reject') }}</button>
           <span class="dash-muted">{{ t('proposals.expires', { when: fmtWhen(pending.expires_at) }) }}</span>
+        </div>
+        <div v-if="actionError" class="agent-proposal-error" role="alert">
+          <p class="error-text">{{ actionError }}</p>
+          <p v-if="marketClosed" class="agent-limit-hint">{{ t('proposals.marketClosedHint') }}</p>
         </div>
       </div>
 
