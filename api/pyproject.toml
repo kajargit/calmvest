@@ -3,6 +3,7 @@ name = "calmvest-api"
 version = "0.1.0"
 description = "Calmvest API: FastAPI backend of a self-hosted investment assistant"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "alembic>=1.20.1",

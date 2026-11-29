@@ -9,7 +9,7 @@ English and Estonian.
 > legal advice. Market data can be delayed or wrong, and AI-generated text can be inaccurate or incomplete. You alone
 > are responsible for your investment decisions and for any order you confirm, including orders proposed by the
 > investment agent. The software is provided "as is", without warranty of any kind; the author is not liable for any
-> losses or damages arising from its use (see sections 15–16 of the [license](LICENSE)). Investing involves risk,
+> losses or damages arising from its use (see the [license](LICENSE)). Investing involves risk,
 > including the loss of capital. The investment agent uses an Interactive Brokers paper (simulated) account by
 > default; live trading with real money only runs when you set `IB_TRADING_MODE=live` yourself.
 
@@ -231,8 +231,7 @@ yfinance is intended for personal use.
 
 ## License
 
-Calmvest is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a
-network service for others, you must make your source code available to its users.
+Calmvest is licensed under the [MIT License](LICENSE).
 
 ---
 
@@ -248,7 +247,7 @@ investeerimisagent Interactive Brokersi kontole (vaikimisi **paper**). Kasutajal
 > „nagu on“, ilma garantiita; autor ei vastuta kasutamisest tekkinud kahju eest. Investeerimisega kaasneb risk,
 > sh raha kaotamise risk.
 
-Litsents: GNU AGPL v3.0 (`LICENSE`). Projekt ei ole seotud Finnhubi, Yahoo, Google'i, Anthropicu ega
+Litsents: MIT (`LICENSE`). Projekt ei ole seotud Finnhubi, Yahoo, Google'i, Anthropicu ega
 Interactive Brokersiga.
 
 **Kiire algus**

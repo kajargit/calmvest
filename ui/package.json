@@ -2,6 +2,7 @@
   "name": "calmvest-ui",
   "private": true,
   "version": "0.1.0-test",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
