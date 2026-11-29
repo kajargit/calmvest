@@ -5,6 +5,7 @@ type Tone = 'ok' | 'warn' | 'err'
 export interface AboutContent {
   title: string
   description: string
+  disclaimer: string
   sourcesTitle: string
   providesTitle: string
   sources: { icon: string; name: string; sub: string; description: string; tags: [Tone, string][] }[]
@@ -18,6 +19,7 @@ export interface AboutContent {
 const et: AboutContent = {
   title: 'Calmvest — rakenduse ülevaade',
   description: 'Calmvest on isiklik investeerimisabi tööriist, mis koondab börsiteabe, AI analüüsi ja portfellijälgimise ühte kohta.',
+  disclaimer: 'Calmvest on isiklik hobiprojekt ja abivahend, mitte finantsteenus. Autor ei ole investeerimisnõustaja ning rakendus ei anna investeerimis-, maksu- ega õigusnõu. Andmed võivad olla hilinenud või vigased. AI vastused ei pruugi olla 100% õiged: need võivad sisaldada vigu, puudusi või väljamõeldud fakte, nii et kontrolli olulist infot ise. Investeerimisotsuste ja kinnitatud orderite eest vastutad sina. Tarkvara antakse „nagu on“, ilma garantiita; autor ei vastuta kasutamisest tekkinud kahju eest.',
   sourcesTitle: 'Andmeallikad',
   providesTitle: 'Mida pakub',
   sources: [
@@ -39,7 +41,7 @@ const et: AboutContent = {
       ],
     },
     {
-      icon: '🤖', name: 'Claude AI (Anthropic)', sub: 'claude-haiku-4-5 · claude-sonnet-4-6 · claude-opus-5-5 · tasuline API',
+      icon: '🤖', name: 'Claude AI (Anthropic)', sub: 'claude-haiku-5-5 · claude-sonnet-5-5 · claude-opus-5-5 · tasuline API',
       description: 'Tehisaru analüüs kasutaja keeles (eesti või inglise). Kõik vastused genereeritakse reaalajas aktsiaanalüütiku rollis.',
       tags: [
         ['ok', 'Uudiste kokkuvõte + sentiment'], ['ok', 'Aktsia analüüsikaart (Sonnet)'], ['ok', '⚡ Miks liigub? (Haiku)'],
@@ -85,6 +87,7 @@ const et: AboutContent = {
 const en: AboutContent = {
   title: 'Calmvest — app overview',
   description: 'Calmvest is a personal investment assistant that brings market data, AI analysis and portfolio tracking together in one place.',
+  disclaimer: 'Calmvest is a personal hobby project and a research tool, not a financial service. The author is not a licensed financial adviser, and the app does not give investment, tax or legal advice. Data can be delayed or wrong. AI answers are not always correct: they can contain errors, gaps or made-up facts, so check important information yourself. You are responsible for your investment decisions and for every order you confirm. The software is provided "as is", without warranty; the author is not liable for any losses from its use.',
   sourcesTitle: 'Data sources',
   providesTitle: 'What it provides',
   sources: [
@@ -106,7 +109,7 @@ const en: AboutContent = {
       ],
     },
     {
-      icon: '🤖', name: 'Claude AI (Anthropic)', sub: 'claude-haiku-4-5 · claude-sonnet-4-6 · claude-opus-5-5 · paid API',
+      icon: '🤖', name: 'Claude AI (Anthropic)', sub: 'claude-haiku-5-5 · claude-sonnet-5-5 · claude-opus-5-5 · paid API',
       description: 'AI analysis in the user’s language (Estonian or English). All answers are generated in real time in the role of a stock analyst.',
       tags: [
         ['ok', 'News summary + sentiment'], ['ok', 'Stock analysis card (Sonnet)'], ['ok', '⚡ Why is it moving? (Haiku)'],

@@ -172,6 +172,8 @@ body {
 .language-switch-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .login-language { position: absolute; top: 20px; right: 24px; }
 .login-hint { margin-top: -6px; font-size: var(--text-xs); color: var(--text-muted); }
+.login-accept { display: flex; align-items: flex-start; gap: 8px; font-size: var(--text-sm); color: var(--text); cursor: pointer; }
+.login-accept input { margin-top: 3px; flex: none; }
 .rail-menu-item {
   display: flex;
   align-items: center;
@@ -931,7 +933,7 @@ body {
 .learn-back:hover { text-decoration: underline; }
 .learn-pager { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--border); }
 .learn-chapter { gap: 24px; }
-.learn-disclaimer { font-size: var(--text-xs); color: var(--warn-text); background: var(--warn-subtle); border-radius: var(--radius-sm); padding: 8px 12px; margin: 0; }
+.disclaimer { font-size: var(--text-xs); color: var(--warn-text); background: var(--warn-subtle); border-radius: var(--radius-sm); padding: 8px 12px; margin: 0; }
 .learn-section { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
 .learn-section-title { font-size: var(--text-md); font-weight: 700; color: var(--text); margin: 0; }
 .learn-text { font-size: var(--text-base); color: var(--text-secondary); line-height: 1.7; margin: 0; }
@@ -1052,6 +1054,8 @@ body {
 .settings-toggle input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
 .settings-toggle-text { display: flex; flex-direction: column; gap: 2px; }
 .agent-mode-badge { font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; border-radius: var(--radius-xs); background: var(--accent-subtle); color: var(--accent); border: 1px solid var(--accent-border); }
+.agent-mode-badge--live { background: var(--neg); color: var(--text-on-accent); border-color: var(--neg); }
+.agent-live-warning { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 600; color: var(--neg-text); background: var(--neg-subtle); }
 .agent-connection-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .agent-checked-at { margin-left: auto; font-size: var(--text-xs); color: var(--text-muted); }
 .agent-connection-text { font-size: var(--text-sm); color: var(--text); margin: 0; }

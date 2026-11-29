@@ -175,8 +175,8 @@ export const runAgentProposal = () =>
 export const rejectAgentProposal = (id: number) =>
   http.post<AgentProposal>(`/agent/proposals/${id}/reject`).then(r => r.data)
 
-export const confirmAgentProposal = (id: number) =>
-  http.post<AgentOrder>(`/agent/proposals/${id}/confirm`).then(r => r.data)
+export const confirmAgentProposal = (id: number, password?: string) =>
+  http.post<AgentOrder>(`/agent/proposals/${id}/confirm`, password ? { password } : undefined).then(r => r.data)
 
 export const getAgentOrders = () =>
   http.get<AgentOrder[]>('/agent/orders').then(r => r.data)

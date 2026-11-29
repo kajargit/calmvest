@@ -1,104 +1,101 @@
 # calmvest-ui
 
-Vue 3 frontend Calmvest rakendusele. Isiklik investeerimisabi rakendus eesti ja inglise keeles.
+Vue 3 frontend for Calmvest, a personal investment assistant in English and Estonian.
 
-## Tehnoloogiad
+## Stack
 
-- **Vue 3** + **TypeScript** — komponentpõhine UI
-- **Vite** — arendusserver ja build tööriist
-- **Axios** — HTTP päringud backendile
-- **vue-i18n** — keeletugi (eesti vaikimisi, inglise valikuna)
+- **Vue 3** and **TypeScript** — component-based UI
+- **Vite** — dev server and build
+- **Axios** — HTTP calls to the API
+- **vue-i18n** — translations (Estonian by default, English as an option)
 
-## Keeletugi
+## Translations
 
-- Tõlked on kaustas `src/i18n/messages/` teemade kaupa; igas failis `et` ja `en` kõrvuti, `en` peab vastama
-  `et` struktuurile (puuduv tõlge = buildi viga).
-- Kasuta `t` funktsiooni failist `src/i18n` (`import { t } from '../i18n'`): see lubab ainult olemasolevaid võtmeid.
-- Numbrite ja kuupäevade vorming: `intlLocale` (`et-EE` / `en-GB`).
-- Pikem sisu (Õpi peatükid, Info-vaade) on failides `src/learn.ts`, `src/content/learn.en.ts`, `src/content/about.ts`.
-- Serveri teated (`{code, params}`) teeb tekstiks `src/serverMessages.ts`.
+- Messages are in `src/i18n/messages/`, one file per topic, with `et` and `en` side by side. `en` must match the
+  structure of `et`; a missing translation is a build error.
+- Use `t` from `src/i18n` (`import { t } from '../i18n'`): it accepts only existing keys.
+- Number and date formats: `intlLocale` (`et-EE` / `en-GB`).
+- Longer content (Learn chapters, About view) is in `src/learn.ts`, `src/content/learn.en.ts`, `src/content/about.ts`.
+- Server messages (`{code, params}`) are turned into text by `src/serverMessages.ts`.
 
-## Kiire alustamine
+## Quick start
 
 ```bash
 cd ui
-
-# Installi sõltuvused
 npm install
-
-# Käivita arendusserver
 npm run dev
 ```
 
-Rakendus töötab aadressil **http://localhost:5180**
+The app runs at **http://localhost:5180** and expects the API (`api/`) at `http://localhost:8000`.
 
-Eeldab, et backend (`api/`) töötab aadressil `http://localhost:8000`.
-
-## Skriptid
+## Scripts
 
 ```bash
-npm run dev      # arendusserver koos hot-reloadiga
-npm run build    # tootmisbuild (dist/ kausta)
-npm run preview  # eelvaade buildi tulemusest
+npm run dev      # dev server with hot reload
+npm run build    # type check + production build (dist/)
+npm run preview  # preview the build
 ```
 
-## Projekti struktuur
+## Project layout
 
 ```
 ui/
 ├── src/
-│   ├── main.ts                    # Vue rakenduse sisenemispunkt
-│   ├── App.vue                    # Juurkomponent: vaated (`view`), aktsia detailvaade
-│   ├── api.ts                     # Kõik API kutsed backendile (Axios; `dashboardApi` ilma laadimisekraanita)
-│   ├── types.ts                   # TypeScript tüübid
-│   ├── style.css                  # Kõik stiilid ühes failis
+│   ├── main.ts                    # Entry point
+│   ├── App.vue                    # Root: views (`view`), stock detail, missing-key banner
+│   ├── api.ts                     # All API calls (Axios; `dashboardApi` without the loading overlay)
+│   ├── types.ts                   # TypeScript types
+│   ├── style.css                  # All styles
 │   ├── composables/               # useAuth, useWatchlist, usePortfolioTotals, useLoadingOverlay, useBrokerStatus, useMissingApiKey
 │   └── components/
-│       ├── AppRail.vue            # Ikoonirada vasakul (navigatsioon, kasutaja menüü)
-│       ├── Icon.vue               # Joonikoonid
-│       ├── DashboardView.vue      # Avaleht (portfell, agent, turg, jälgimisloend, sündmused, uudised)
-│       ├── AgentView.vue          # Agent: ühenduse olek, raha, positsioonid, sakid
-│       ├── SettingsView.vue       # Seaded: API võtmed, IBKR ühendus, automaatika, seadete logi
-│       ├── PortfolioView.vue      # Portfell (käsitsi + IBKR, valuutad, P&L, AI analüüs)
-│       ├── WatchlistView.vue      # Jälgimisloend (lisamine, haldus)
-│       ├── WatchlistSidebar.vue   # Kompaktne jälgimisloend aktsia detailvaate kõrval
-│       ├── WatchlistFeed.vue      # Uudisvoog
-│       ├── SectorOverview.vue     # Sektorid, Fear & Greed, AI turuülevaade
-│       ├── CalendarsView.vue      # Kalendrid: tulemused, dividendid, IPO
-│       └── ToolsView.vue          # Tööriistad: DCA kalkulaator, aktsiate võrdlus
+│       ├── AppRail.vue            # Icon rail (navigation, user menu)
+│       ├── BrandMark.vue          # Logo mark
+│       ├── Icon.vue               # Line icons
+│       ├── PasswordInput.vue      # Password field with show/hide
+│       ├── DashboardView.vue      # Home (portfolio, agent, market, watchlist, events, news)
+│       ├── AgentView.vue          # Agent: connection status, cash, positions, tabs
+│       ├── SettingsView.vue       # Settings: API keys, IBKR connection, automation, settings log
+│       ├── PortfolioView.vue      # Portfolio (manual + IBKR, currencies, P&L, AI analysis)
+│       ├── WatchlistView.vue      # Watchlist
+│       ├── WatchlistSidebar.vue   # Compact watchlist next to the stock detail
+│       ├── WatchlistFeed.vue      # News feed
+│       ├── SectorOverview.vue     # Sectors, sentiment gauge, AI market overview
+│       ├── CalendarsView.vue      # Calendars: earnings, dividends, IPOs
+│       ├── LearnView.vue          # Learn: six beginner chapters
+│       └── ToolsView.vue          # Tools: DCA calculator, stock comparison
 ├── index.html
 ├── vite.config.ts
 └── tsconfig.json
 ```
 
-## Funktsioonid
+## Features
 
-**Avaleht** — portfelli kogusumma, agendi olek, Fear & Greed, indeksid, jälgimisloendi suurimad liikujad, portfelli jaotus, tulevad sündmused ja uudised. Iga kaart laeb eraldi.
+**Home** — portfolio total, agent status, sentiment gauge, indices, biggest watchlist movers, allocation, upcoming
+events and news. Each card loads on its own.
 
-**Agent** — IBKR konto ühendus (paper), raha ja positsioonid.
+**Agent** — target allocation, purchase proposals, risk limits, kill switch, orders and audit log on an IBKR account
+(paper by default; live mode shows a red LIVE badge and asks for the password on every order). The connection is set
+up in Settings.
 
-**Jälgimisloend** — lisa tickereid ja jälgi hetkehindu ning päevast muutust.
+**Settings** — Finnhub and Anthropic API keys (password to change, check button), IBKR connection, automatic
+proposals, settings log.
 
-**Aktsia detailvaade** — ettevõtte profiil, põhinäitajad (P/E, EPS, P/B, marginaalid), dividendid, insider tehingud, tulemuste kalender, hinnasihid, AI analüüsikaart, uudised AI kokkuvõttega, päeva hinnaliikumise selgitus.
+**Watchlist** — add tickers and follow current prices and daily change.
 
-**Portfell** — positsioonide haldus USD ja EUR valuutas. Näitab hetke hinda, väärtust, kulu, P&L ja P&L% iga positsiooni kohta. Segaportfellil (USD + EUR) arvutatakse kogu portfelli väärtus mõlemas valuutas koos reaalajas EURUSD kursiga. AI portfelli analüüs.
+**Stock detail** — company profile, key metrics (P/E, EPS, P/B, margins), dividends, insider transactions,
+earnings, price targets, AI analysis card, news with AI summary, explanation of today's move.
 
-**Turu ülevaade** — S&P 500, Nasdaq 100, Dow Jones indeksid; 11 sektori ETF-ide liikumine; Fear & Greed indeks (VIX + momentum + breadth); AI turuülevaade.
+**Portfolio** — positions in USD, EUR or GBP with current price, value, cost, P&L and P&L %; precious metals; the
+IBKR account; totals with live exchange rates; AI portfolio analysis.
 
-**Uudisvoog** — üldised turuuudised.
+**Market overview** — S&P 500, Nasdaq 100, Dow Jones; 11 sector ETFs; sentiment gauge (VIX + momentum + breadth);
+AI market overview.
 
-**Aktsiate võrdlus** — kõrvuta kuni 4 aktsiat näitajate järgi.
+**Tools** — compare up to 4 stocks; DCA calculator.
 
-**DCA kalkulaator** — arvuta dollari kulude keskmistamise strateegia tulemus.
+**IPO calendar** — upcoming listings with AI descriptions.
 
-**IPO kalender** — eelseisvad börsilejõudmised AI kirjeldusega.
+## Baltic and Xetra tickers
 
-## Balti aktsiad
-
-Tickeri formaat: `TSM1T.TL` (Tallinn), `SAB.RG` (Riia), `TEO1L.VS` (Vilnius), Xetra `VWCE.DE`.
-
-Tickerid lisatakse käsitsi jälgimisloendi vaates või portfelli lisamisel (otsingukasti UI-s ei ole).
-
-## Portfelli valuutatugi
-
-Portfelli positsioonil saab valida USD või EUR valuuta. Kui aktsia kaubeldakse USD-s aga positsioon on EUR-is (nt Nokia NOK), konverteeritakse hetke hind automaatselt EURUSD kursi põhjal.
+Ticker format: `TSM1T.TL` (Tallinn), `SAB.RG` (Riga), `TEO1L.VS` (Vilnius), `VWCE.DE` (Xetra).
+Enter them by hand in the watchlist or the portfolio form; the symbol search covers US stocks only.

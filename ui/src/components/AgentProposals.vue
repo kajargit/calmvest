@@ -6,6 +6,8 @@ import { confirmAgentProposal, getAgentProposals, rejectAgentProposal, runAgentP
 import { apiErrorMessage, fmtLimit } from '../agentLimits'
 import { fmtPrice, orderStatus } from '../agentOrders'
 import { messageText } from '../serverMessages'
+import PasswordInput from './PasswordInput.vue'
+import { useTradingMode } from '../composables/useTradingMode'
 
 const STATUS_TONES: Record<ProposalStatus, string> = {
   pending: 'pending',
@@ -22,6 +24,9 @@ const rejecting = ref(false)
 const confirming = ref(false)
 const lastOrder = ref<AgentOrder | null>(null)
 const error = ref('')
+const confirmPassword = ref('')
+const { mode } = useTradingMode()
+const isLive = computed(() => mode.value === 'live')
 
 const pending = computed(() => proposals.value.find(p => p.status === 'pending') ?? null)
 const SCHEDULE_DAYS = 7
@@ -73,7 +78,8 @@ async function confirm(proposal: AgentProposal) {
   confirming.value = true
   error.value = ''
   try {
-    lastOrder.value = await confirmAgentProposal(proposal.id)
+    lastOrder.value = await confirmAgentProposal(proposal.id, isLive.value ? confirmPassword.value : undefined)
+    confirmPassword.value = ''
   } catch (e) {
     error.value = apiErrorMessage(e, 'proposals.confirmFailed')
   } finally {
@@ -151,9 +157,13 @@ onMounted(load)
           {{ t('proposals.skipped') }}
           <span v-for="s in pending.skipped" :key="s.symbol">{{ t('proposals.skippedItem', { symbol: s.symbol, price: fmtPrice(s.limit_price, s.currency), gap: fmtEur(s.gap_eur) }) }}</span>
         </p>
-        <p class="agent-proposal-check">{{ t('proposals.riskOk') }}</p>
+        <p class="agent-proposal-check">{{ isLive ? t('proposals.riskOkLive') : t('proposals.riskOk') }}</p>
         <div class="agent-proposal-actions">
-          <button class="btn-primary" :disabled="confirming || rejecting" @click="confirm(pending)">
+          <label v-if="isLive" class="agent-limit-field agent-limit-password">
+            <span class="agent-limit-label">{{ t('agent.password') }}</span>
+            <PasswordInput v-model="confirmPassword" autocomplete="current-password" />
+          </label>
+          <button class="btn-primary" :disabled="confirming || rejecting || (isLive && !confirmPassword)" @click="confirm(pending)">
             {{ confirming ? t('proposals.sending') : t('proposals.confirm') }}
           </button>
           <button class="btn-secondary-sm" :disabled="confirming || rejecting" @click="reject(pending)">{{ t('proposals.reject') }}</button>

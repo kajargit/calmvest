@@ -13,6 +13,7 @@ const username = ref('')
 const password = ref('')
 const passwordAgain = ref('')
 const showPassword = ref(false)
+const accepted = ref(false)
 const error = ref('')
 const submitting = ref(false)
 const chosenLanguage = ref<Language | null>(null)
@@ -188,9 +189,17 @@ async function submit() {
           </label>
         </template>
 
+        <template v-if="needsSetup">
+          <p class="disclaimer">{{ t('setup.disclaimer') }}</p>
+          <label class="login-accept">
+            <input v-model="accepted" type="checkbox" required />
+            <span>{{ t('setup.accept') }}</span>
+          </label>
+        </template>
+
         <p v-if="errorText" class="login-error" role="alert">{{ errorText }}</p>
 
-        <button class="btn-primary login-submit" type="submit" :disabled="submitting">
+        <button class="btn-primary login-submit" type="submit" :disabled="submitting || (needsSetup && !accepted)">
           <template v-if="needsSetup">{{ submitting ? t('setup.submitting') : t('setup.submit') }}</template>
           <template v-else>{{ submitting ? t('login.submitting') : t('login.submit') }}</template>
         </button>

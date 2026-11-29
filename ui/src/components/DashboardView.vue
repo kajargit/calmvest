@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, type Ref } from 'vue'
 import axios from 'axios'
 import Icon from './Icon.vue'
+import TradingModeBadge from './TradingModeBadge.vue'
 import type { AppView, BrokerAccount, Dividend, EarningsEvent, FearGreed, ForexRates, MarketIndex, MetalPosition, PortfolioPosition, StockQuote, WatchlistNewsItem } from '../types'
 import { dashboardApi } from '../api'
 import { currentUser } from '../composables/useAuth'
@@ -233,7 +234,7 @@ onMounted(loadAll)
         <span class="dash-card-label-row">
           <span class="dash-card-icon"><Icon name="bot" :size="16" /></span>
           <button class="dash-card-label" @click="emit('select', 'agent')">Agent</button>
-          <span v-if="agent.data.value" class="agent-mode-badge">{{ agent.data.value.mode.toUpperCase() }}</span>
+          <TradingModeBadge v-if="agent.data.value" :mode="agent.data.value.mode" />
           <span :class="['status-pill', `status-pill--${agentStatus.tone}`]">
             <span class="status-pill-dot"></span>{{ agentStatus.label }}
           </span>

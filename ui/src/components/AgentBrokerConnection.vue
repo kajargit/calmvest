@@ -5,8 +5,11 @@ import type { BrokerConnection } from '../types'
 import { getBrokerConnection, updateBrokerConnection } from '../api'
 import { apiErrorMessage } from '../agentLimits'
 import PasswordInput from './PasswordInput.vue'
+import TradingModeBadge from './TradingModeBadge.vue'
+import { useTradingMode } from '../composables/useTradingMode'
 
-const props = defineProps<{ configured: boolean; mode: string | null }>()
+const props = defineProps<{ configured: boolean }>()
+const { mode } = useTradingMode()
 const emit = defineEmits<{ saved: [] }>()
 
 const DEFAULTS: BrokerConnection = { host: 'host.docker.internal', port: 4002, client_id: 1, account_id: '' }
@@ -62,9 +65,11 @@ async function save() {
       <div class="agent-broker-intro">
         <div class="agent-broker-title">
           <h4 class="portfolio-form-title">{{ t('agent.broker.title') }}</h4>
-          <span v-if="mode" class="agent-mode-badge">{{ mode.toUpperCase() }}</span>
+          <TradingModeBadge v-if="mode" :mode="mode" />
         </div>
-        <p v-if="mode === 'paper'" class="agent-limit-hint">{{ t('agent.broker.paperMode') }}</p>
+        <p v-if="mode" :class="mode === 'live' ? 'agent-live-warning' : 'agent-limit-hint'">
+          {{ mode === 'live' ? t('agent.broker.liveMode') : t('agent.broker.paperMode') }}
+        </p>
         <p class="agent-connection-text">{{ t('agent.broker.intro') }}</p>
         <ol class="agent-broker-steps">
           <li>{{ t('agent.broker.step1') }}</li>
@@ -89,8 +94,8 @@ async function save() {
       </label>
       <label class="agent-limit-field">
         <span class="agent-limit-label">{{ t('agent.broker.account') }}</span>
-        <input v-model="form.account_id" class="ticker-input" required maxlength="20" placeholder="DU1234567" autocomplete="off" />
-        <span class="agent-limit-hint">{{ t('agent.broker.accountHint') }}</span>
+        <input v-model="form.account_id" class="ticker-input" required maxlength="20" :placeholder="mode === 'live' ? 'U1234567' : 'DU1234567'" autocomplete="off" />
+        <span class="agent-limit-hint">{{ mode === 'live' ? t('agent.broker.accountHintLive') : t('agent.broker.accountHint') }}</span>
       </label>
       <div class="agent-limits-actions">
         <label class="agent-limit-field agent-limit-password">

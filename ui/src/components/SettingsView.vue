@@ -15,7 +15,7 @@ const automationBusy = ref(false)
 const automationError = ref('')
 const auditLog = ref<InstanceType<typeof SettingsAuditLog> | null>(null)
 const broker = useBrokerStatus()
-const { state: brokerState, account: brokerAccount, checkedAt: brokerCheckedAt, mode: brokerMode } = broker
+const { state: brokerState, account: brokerAccount, checkedAt: brokerCheckedAt } = broker
 
 function onBrokerSaved() {
   broker.load()
@@ -47,7 +47,6 @@ async function toggleAutoProposals(enabled: boolean) {
 onMounted(() => {
   loadAutomation()
   broker.load()
-  broker.loadMode()
 })
 </script>
 
@@ -65,7 +64,6 @@ onMounted(() => {
         v-if="brokerState !== 'loading'"
         :key="brokerState === 'not-configured' ? 'new' : 'edit'"
         :configured="brokerState !== 'not-configured'"
-        :mode="brokerMode"
         @saved="onBrokerSaved"
       />
     </div>

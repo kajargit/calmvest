@@ -38,7 +38,7 @@ function open(i: number | null) {
       <button type="button" class="learn-back" @click="open(null)">{{ t('learn.allChapters') }}</button>
       <PageHeader :title="chapter.title" :icon="chapter.icon" :description="chapter.lead" />
       <div class="panel learn-chapter">
-        <p class="learn-disclaimer">{{ content.disclaimer }}</p>
+        <p class="disclaimer">{{ content.disclaimer }}</p>
 
         <section v-for="s in chapter.sections" :key="s.title" class="learn-section">
           <h3 class="learn-section-title">{{ s.title }}</h3>

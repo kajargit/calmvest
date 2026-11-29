@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { t, intlLocale } from '../i18n'
 import { ref, onMounted } from 'vue'
+import { useTradingMode } from '../composables/useTradingMode'
 import type { AgentOrder } from '../types'
 import { getAgentOrders, refreshAgentOrders } from '../api'
 import { apiErrorMessage, fmtLimit } from '../agentLimits'
 import { fmtPrice, orderStatus } from '../agentOrders'
 
+const { mode } = useTradingMode()
 const orders = ref<AgentOrder[]>([])
 const loading = ref(true)
 const refreshing = ref(false)
@@ -47,7 +49,7 @@ onMounted(load)
     <div class="agent-proposals-head">
       <div class="agent-limits-head">
         <h3 class="panel-title">{{ t('orders.title') }}</h3>
-        <span class="dash-muted">{{ t('orders.intro') }}</span>
+        <span class="dash-muted">{{ mode === 'live' ? t('orders.introLive') : t('orders.intro') }}</span>
       </div>
       <button class="btn-primary" :disabled="refreshing || loading" @click="refresh">
         {{ refreshing ? t('orders.refreshing') : t('orders.refresh') }}

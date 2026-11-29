@@ -2,6 +2,7 @@
 import { apiErrorMessage } from '../agentLimits'
 import { t } from '../i18n'
 import PageHeader from './PageHeader.vue'
+import TradingModeBadge from './TradingModeBadge.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import axios from 'axios'
 import type { PortfolioPosition, ForexRates, MetalPosition, MetalPrices, BrokerAccount } from '../types'
@@ -506,7 +507,7 @@ function sym(currency: string) { return currency === 'EUR' ? '€' : currency ==
         <div v-if="brokerState !== 'none'" class="ibkr-section">
           <div class="ibkr-section-head">
             <h4 class="portfolio-form-title metals-section-title">{{ t('portfolio.brokerTitle') }}</h4>
-            <span v-if="broker" class="agent-mode-badge">{{ broker.mode.toUpperCase() }}</span>
+            <TradingModeBadge v-if="broker" :mode="broker.mode" />
             <span v-if="brokerState === 'loading'" class="status-pill status-pill--pending"><span class="status-pill-dot"></span>{{ t('portfolio.connecting') }}</span>
             <span v-else-if="brokerState === 'ok'" class="status-pill status-pill--ok"><span class="status-pill-dot"></span>{{ t('portfolio.connected') }}</span>
             <span v-else class="status-pill status-pill--error"><span class="status-pill-dot"></span>{{ t('portfolio.notResponding') }}</span>

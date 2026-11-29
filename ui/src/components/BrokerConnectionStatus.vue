@@ -11,6 +11,7 @@ const STATUS_TONES: Record<ConnectionState, string> = {
   'not-configured': 'warn',
   'unreachable': 'error',
   'wrong-account': 'error',
+  'mode-mismatch': 'error',
   'error': 'error',
 }
 
@@ -35,5 +36,6 @@ function fmtTime(d: Date) {
   <p v-else-if="state === 'not-configured'" class="agent-connection-text">{{ t('agent.notConfigured') }}</p>
   <p v-else-if="state === 'unreachable'" class="error-text">{{ t('agent.unreachable') }}</p>
   <p v-else-if="state === 'wrong-account'" class="error-text">{{ t('agent.wrongAccount') }}</p>
+  <p v-else-if="state === 'mode-mismatch'" class="error-text">{{ t('agent.modeMismatch') }}</p>
   <p v-else class="error-text">{{ t('agent.accountFailed') }}</p>
 </template>

@@ -46,7 +46,7 @@ export function apiErrorMessage(e: unknown, fallback: MessageKey): string {
   if (axios.isAxiosError(e)) {
     const detail = e.response?.data?.detail
     if (isServerMessage(detail)) return messageText(detail)
-    if (typeof detail === 'string') return detail
+    if (typeof detail === 'string') return messageText({ code: detail, params: {} })
   }
   return t(fallback)
 }

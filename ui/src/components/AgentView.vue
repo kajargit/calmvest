@@ -12,7 +12,9 @@ import AgentOrders from './AgentOrders.vue'
 import AgentAuditLog from './AgentAuditLog.vue'
 import PasswordInput from './PasswordInput.vue'
 import BrokerConnectionStatus from './BrokerConnectionStatus.vue'
+import TradingModeBadge from './TradingModeBadge.vue'
 import { useBrokerStatus } from '../composables/useBrokerStatus'
+import { useTradingMode } from '../composables/useTradingMode'
 
 const emit = defineEmits<{ select: [view: AppView] }>()
 
@@ -21,7 +23,8 @@ type AgentTab = 'overview' | 'proposals' | 'orders' | 'strategy' | 'limits' | 'l
 const TABS: AgentTab[] = ['overview', 'proposals', 'orders', 'strategy', 'limits', 'log']
 
 const tab = ref<AgentTab>('overview')
-const { state, account, checkedAt, mode, load, loadMode } = useBrokerStatus()
+const { state, account, checkedAt, load } = useBrokerStatus()
+const { mode } = useTradingMode()
 
 const settings = ref<AgentSettings | null>(null)
 const settingsError = ref('')
@@ -53,6 +56,11 @@ async function changeKillSwitch(active: boolean) {
   }
 }
 
+function startRelease() {
+  tab.value = 'overview'
+  releasing.value = true
+}
+
 function cancelRelease() {
   releasing.value = false
   releasePassword.value = ''
@@ -69,7 +77,6 @@ function sortedEntries(values: Record<string, number>) {
 
 onMounted(() => {
   load()
-  loadMode()
   loadSettings()
 })
 </script>
@@ -78,11 +85,15 @@ onMounted(() => {
   <div class="portfolio-view agent-view">
     <PageHeader :title="t('agent.title')" icon="bot" :description="t('agent.description')">
       <template #meta>
-        <span v-if="mode" class="agent-mode-badge" :title="mode === 'paper' ? t('agent.broker.paperMode') : undefined">{{ mode.toUpperCase() }}</span>
+        <TradingModeBadge v-if="mode" :mode="mode" />
         <span v-if="settings" :class="['status-pill', settings.kill_switch ? 'status-pill--error' : 'status-pill--ok']">
           <span class="status-pill-dot"></span>{{ settings.kill_switch ? t('agent.stopped') : t('agent.active') }}
         </span>
       </template>
+      <button v-if="settings && !settings.kill_switch" class="btn-danger" :disabled="killSwitchBusy" @click="changeKillSwitch(true)">
+        {{ t('agent.stopShort') }}
+      </button>
+      <button v-else-if="settings && !releasing" class="btn-secondary-sm" @click="startRelease">{{ t('agent.releaseEllipsis') }}</button>
       <button class="btn-primary" :disabled="state === 'loading'" @click="load">
         {{ state === 'loading' ? t('agent.checking') : t('shared.refresh') }}
       </button>
@@ -99,6 +110,7 @@ onMounted(() => {
     </nav>
 
     <p v-if="settingsError" class="error-text agent-settings-error">{{ settingsError }}</p>
+    <p v-if="killSwitchError && tab !== 'overview'" class="error-text agent-settings-error">{{ killSwitchError }}</p>
 
     <template v-if="tab === 'overview'">
       <div v-if="settings" :class="['panel', 'agent-kill-switch', { 'agent-kill-switch--on': settings.kill_switch }]">

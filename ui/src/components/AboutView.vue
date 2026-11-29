@@ -11,6 +11,8 @@ const content = computed(() => ABOUT[language.value])
   <div class="about-view">
     <PageHeader :title="content.title" icon="info" :description="content.description" />
 
+    <p class="disclaimer">{{ content.disclaimer }}</p>
+
     <div class="about-section">
       <h3 class="about-section-title">{{ content.sourcesTitle }}</h3>
       <div class="about-cards">
