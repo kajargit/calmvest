@@ -1,7 +1,7 @@
 [project]
 name = "calmvest-api"
 version = "0.1.0"
-description = "Add your description here"
+description = "Calmvest API: FastAPI backend of a self-hosted investment assistant"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

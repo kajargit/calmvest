@@ -13,9 +13,17 @@ from services import ibkr
 ACCOUNT = "DU123"
 
 
+LIVE_ACCOUNT = "U123"
+
+
 @pytest.fixture
 def paper_mode(monkeypatch):
     monkeypatch.setenv("IB_TRADING_MODE", "paper")
+
+
+@pytest.fixture
+def live_mode(monkeypatch):
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
 
 
 @pytest.fixture
@@ -88,31 +96,47 @@ def test_trading_mode_fails_when_missing(monkeypatch):
         ibkr.trading_mode()
 
 
-def test_trading_mode_rejects_live(monkeypatch):
-    monkeypatch.setenv("IB_TRADING_MODE", "live")
-    with pytest.raises(RuntimeError, match="not allowed yet"):
-        ibkr.trading_mode()
+def test_trading_mode_live(live_mode):
+    assert ibkr.trading_mode() == "live"
 
 
-def test_trading_mode_rejects_unknown(monkeypatch):
-    monkeypatch.setenv("IB_TRADING_MODE", "Paper")
+@pytest.mark.parametrize("value", ["Paper", "LIVE", "true", "false"])
+def test_trading_mode_rejects_unknown(monkeypatch, value):
+    monkeypatch.setenv("IB_TRADING_MODE", value)
     with pytest.raises(RuntimeError, match="IB_TRADING_MODE"):
         ibkr.trading_mode()
 
 
-def test_require_expected_accounts_accepts_match():
+def test_require_expected_accounts_accepts_match(paper_mode):
     ibkr.require_expected_accounts([ACCOUNT], ACCOUNT)
 
 
-@pytest.mark.parametrize("accounts", [["DU999"], [ACCOUNT, "DU999"], [], ["U123"]])
-def test_require_expected_accounts_rejects_other(accounts):
-    with pytest.raises(RuntimeError, match="different account"):
+@pytest.mark.parametrize("accounts", [["DU999"], [ACCOUNT, "DU999"], [], [LIVE_ACCOUNT]])
+def test_require_expected_accounts_rejects_other(paper_mode, accounts):
+    with pytest.raises(ibkr.AccountMismatchError, match="different account"):
         ibkr.require_expected_accounts(accounts, ACCOUNT)
 
 
-def test_require_expected_accounts_rejects_live_expected():
-    with pytest.raises(RuntimeError, match="paper"):
-        ibkr.require_expected_accounts(["U123"], "U123")
+def test_paper_mode_rejects_live_account(paper_mode):
+    with pytest.raises(ibkr.AccountModeMismatchError, match="paper mode needs a DU"):
+        ibkr.require_expected_accounts([LIVE_ACCOUNT], LIVE_ACCOUNT)
+
+
+def test_live_mode_accepts_live_account(live_mode):
+    ibkr.require_expected_accounts([LIVE_ACCOUNT], LIVE_ACCOUNT)
+
+
+def test_live_mode_rejects_paper_account(live_mode):
+    with pytest.raises(ibkr.AccountModeMismatchError, match="IB_TRADING_MODE=live"):
+        ibkr.require_expected_accounts([ACCOUNT], ACCOUNT)
+
+
+def test_connect_refuses_account_of_other_mode_before_connecting(live_mode, monkeypatch):
+    fake = FakeIB([ACCOUNT])
+    monkeypatch.setattr(ibkr, "IB", lambda: fake)
+    with pytest.raises(ibkr.AccountModeMismatchError):
+        ibkr.connect(_connection())
+    assert fake.connect_kwargs is None
 
 
 def test_connect_uses_readonly_and_connection_settings(paper_mode, monkeypatch):
@@ -168,7 +192,18 @@ def test_account_snapshot_marks_missing_market_price(market_price):
     assert position.avg_cost == 190.25
 
 
-def test_broker_connect_creates_and_updates(engine):
+def test_broker_connect_accepts_live_account_in_live_mode(engine, live_mode):
+    manage.broker_connect("alice", "127.0.0.1", 4001, 1, LIVE_ACCOUNT)
+    assert _connections(engine)["alice"].account_id == LIVE_ACCOUNT
+
+
+def test_broker_connect_rejects_paper_account_in_live_mode(engine, live_mode):
+    with pytest.raises(SystemExit):
+        manage.broker_connect("alice", "127.0.0.1", 4001, 1, ACCOUNT)
+    assert _connections(engine) == {}
+
+
+def test_broker_connect_creates_and_updates(engine, paper_mode):
     manage.broker_connect("alice", "127.0.0.1", 4002, 1, ACCOUNT)
     manage.broker_connect("alice", "127.0.0.1", 4003, 2, "DU456")
     connections = _connections(engine)
@@ -176,7 +211,7 @@ def test_broker_connect_creates_and_updates(engine):
     assert (connections["alice"].port, connections["alice"].client_id, connections["alice"].account_id) == (4003, 2, "DU456")
 
 
-def test_broker_connect_keeps_users_separate(engine):
+def test_broker_connect_keeps_users_separate(engine, paper_mode):
     manage.broker_connect("alice", "127.0.0.1", 4002, 1, ACCOUNT)
     manage.broker_connect("bob", "127.0.0.1", 4012, 1, "DU456")
     connections = _connections(engine)
@@ -189,13 +224,13 @@ def test_broker_connect_keeps_users_separate(engine):
     ("alice", 0, ACCOUNT),
     ("puudub", 4002, ACCOUNT),
 ])
-def test_broker_connect_rejects_invalid(engine, username, port, account):
+def test_broker_connect_rejects_invalid(engine, paper_mode, username, port, account):
     with pytest.raises(SystemExit):
         manage.broker_connect(username, "127.0.0.1", port, 1, account)
     assert _connections(engine) == {}
 
 
-def test_ib_check_prints_snapshot_and_disconnects(engine, monkeypatch, capsys):
+def test_ib_check_prints_snapshot_and_disconnects(engine, paper_mode, monkeypatch, capsys):
     manage.broker_connect("alice", "127.0.0.1", 4002, 1, ACCOUNT)
     fake = FakeIB([ACCOUNT], values=[_value("$LEDGER-CashBalance", "100", "EUR")], positions=[_position("AAPL", 2, 190.25)])
     used = {}
@@ -219,7 +254,7 @@ def test_ib_check_exits_without_connection(engine):
         manage.ib_check("bob")
 
 
-def test_ib_check_exits_when_gateway_unreachable(engine, monkeypatch):
+def test_ib_check_exits_when_gateway_unreachable(engine, paper_mode, monkeypatch):
     manage.broker_connect("alice", "127.0.0.1", 4002, 1, ACCOUNT)
 
     def refuse(connection):
@@ -285,9 +320,18 @@ def test_connect_trading_is_not_readonly(paper_mode, monkeypatch):
 
 
 def test_connect_trading_refuses_non_paper_account(paper_mode, monkeypatch):
-    monkeypatch.setattr(ibkr, "IB", lambda: FakeTradingIB(["U123"]))
-    with pytest.raises(RuntimeError, match="paper accounts"):
-        asyncio.run(ibkr.connect_trading_async(_connection(account_id="U123")))
+    fake = FakeTradingIB([LIVE_ACCOUNT])
+    monkeypatch.setattr(ibkr, "IB", lambda: fake)
+    with pytest.raises(ibkr.AccountModeMismatchError):
+        asyncio.run(ibkr.connect_trading_async(_connection(account_id=LIVE_ACCOUNT)))
+    assert fake.connect_kwargs is None
+
+
+def test_connect_trading_live_account_in_live_mode(live_mode, monkeypatch):
+    fake = FakeTradingIB([LIVE_ACCOUNT])
+    monkeypatch.setattr(ibkr, "IB", lambda: fake)
+    assert asyncio.run(ibkr.connect_trading_async(_connection(account_id=LIVE_ACCOUNT))) is fake
+    assert fake.connect_kwargs["readonly"] is False
 
 
 def test_place_limit_buy_sends_day_limit_order(paper_mode):
@@ -343,9 +387,16 @@ def test_contract_details_without_allowed_listing_is_none(details):
 
 
 def test_place_limit_buy_refuses_non_paper_account(paper_mode):
-    fake = FakeTradingIB(["U123"])
-    with pytest.raises(RuntimeError, match="paper accounts"):
-        asyncio.run(ibkr.place_limit_buy(fake, _connection(account_id="U123"), "VOO", "ARCA", 1, 100.0, "calmvest-1"))
+    fake = FakeTradingIB([LIVE_ACCOUNT])
+    with pytest.raises(ibkr.AccountModeMismatchError):
+        asyncio.run(ibkr.place_limit_buy(fake, _connection(account_id=LIVE_ACCOUNT), "VOO", "ARCA", 1, 100.0, "calmvest-1"))
+    assert fake.placed is None
+
+
+def test_place_limit_buy_refuses_paper_account_in_live_mode(live_mode):
+    fake = FakeTradingIB([ACCOUNT])
+    with pytest.raises(ibkr.AccountModeMismatchError):
+        asyncio.run(ibkr.place_limit_buy(fake, _connection(), "VOO", "ARCA", 1, 100.0, "calmvest-1"))
     assert fake.placed is None
 
 

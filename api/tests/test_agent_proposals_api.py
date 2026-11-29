@@ -309,6 +309,29 @@ def test_confirm_sends_order(alice, market):
     assert alice.get("/agent/audit").json()[0]["event"] == "order_submitted"
 
 
+@pytest.mark.parametrize("body, code", [
+    (None, "password_required_live_order"), ({}, "password_required_live_order"),
+    ({"password": "vale-parool"}, "wrong_password"),
+])
+def test_live_confirm_requires_password(alice, market, monkeypatch, body, code):
+    proposal_id = _run(alice).json()["id"]
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
+    response = alice.post(f"/agent/proposals/{proposal_id}/confirm", json=body)
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == code
+    assert market.placed == []
+    assert market.trading_connects == 0
+    assert _statuses(alice) == ["pending"]
+
+
+def test_live_confirm_with_password_sends_order(alice, market, monkeypatch):
+    proposal_id = _run(alice).json()["id"]
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
+    response = alice.post(f"/agent/proposals/{proposal_id}/confirm", json={"password": TEST_PASSWORD})
+    assert response.status_code == 200
+    assert len(market.placed) == 1
+
+
 def test_confirm_twice_is_rejected(alice, market):
     proposal_id = _run(alice).json()["id"]
     assert _confirm(alice, proposal_id).status_code == 200

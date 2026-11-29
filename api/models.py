@@ -257,6 +257,10 @@ class KillSwitchRequest(BaseModel):
     password: str | None = None
 
 
+class ConfirmProposalRequest(BaseModel):
+    password: str | None = None
+
+
 class StrategyTarget(BaseModel):
     symbol: str
     target_pct: float

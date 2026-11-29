@@ -33,6 +33,8 @@ async def open_gateway(connection: BrokerConnection, trading: bool = False) -> I
         return await connect(connection)
     except ibkr.AccountMismatchError:
         raise http_error(409, "gateway_wrong_account")
+    except ibkr.AccountModeMismatchError:
+        raise http_error(409, "account_mode_mismatch", mode=ibkr.trading_mode())
     except OSError as e:
         logger.warning("IB Gateway %s:%s unreachable: %s", connection.host, connection.port, e)
         raise http_error(503, "gateway_unreachable")
@@ -52,9 +54,9 @@ def get_connection(connection: BrokerConnection = Depends(user_connection)):
 def update_connection(body: BrokerConnectionUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_password(user, body.password, "password_required_broker")
     try:
-        ibkr.require_paper_account_id(body.account_id)
-    except RuntimeError:
-        raise http_error(422, "paper_account_required")
+        ibkr.require_account_for_mode(body.account_id)
+    except ibkr.AccountModeMismatchError:
+        raise http_error(422, "account_mode_mismatch", mode=ibkr.trading_mode())
     values = body.model_dump(exclude={"password"})
     connection = db.scalar(select(BrokerConnection).where(BrokerConnection.user_id == user.id))
     previous = None if connection is None else {name: getattr(connection, name) for name in values}

@@ -65,8 +65,8 @@ def _user_by_name(session: Session, username: str) -> User:
 
 def broker_connect(username: str, host: str, port: int, client_id: int, account_id: str) -> None:
     try:
-        ibkr.require_paper_account_id(account_id)
-    except RuntimeError as e:
+        ibkr.require_account_for_mode(account_id)
+    except ibkr.AccountModeMismatchError as e:
         sys.exit(str(e))
     if not 1 <= port <= 65535:
         sys.exit(f"Vigane port: {port}")

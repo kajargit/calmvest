@@ -1,208 +1,207 @@
 # calmvest-api
 
-FastAPI backend Calmvest rakendusele. Pakub REST API-t aktsiahindade, portfelli, jälgimisloendi ja AI analüüsi jaoks.
+FastAPI backend for Calmvest: REST API for market data, portfolio, watchlist, AI analysis and the investment agent.
 
-## Tehnoloogiad
+## Stack
 
-- **Python 3.11+** + **FastAPI** — REST API
-- **uv** — pakettide haldus ja virtuaalkeskkond
-- **Finnhub** — USA aktsiate andmed (hinnad, profiil, näitajad, uudised, insider, earnings, IPO)
-- **yfinance** — Balti aktsiad (.TL/.RG/.VS), hinnasihid, ETF-id, Fear & Greed
-- **Anthropic Claude** — AI analüüs ja selgitused eesti keeles
+- **Python 3.11+** and **FastAPI** — REST API
+- **uv** — dependencies and virtual environment
+- **SQLAlchemy** and **Alembic** — SQLite database and migrations
+- **Finnhub** — US stocks (price, profile, metrics, news, insider transactions, earnings, IPO calendar)
+- **yfinance** — Baltic (`.TL`, `.RG`, `.VS`) and Xetra (`.DE`) tickers, price targets, ETFs, FX, metals, VIX
+- **Claude API (Anthropic)** — AI analysis and explanations in the user's language
+- **ib_async** — Interactive Brokers (IB Gateway), paper by default, live with `IB_TRADING_MODE=live`
 
-## Kiire alustamine
+## Quick start
 
 ```bash
-# Klooni repo ja liigu kausta
 cd api
-
-# Installi sõltuvused
 uv sync
 
-# Kopeeri serveri seaded (juurkaustas; Windows cmd: copy ..\.env.example ..\.env)
+# Server settings in the repository root (Windows cmd: copy ..\.env.example ..\.env)
 cp ../.env.example ../.env
 
-# Andmebaas ja arendusserver
 uv run --env-file ../.env alembic upgrade head
 uv run --env-file ../.env uvicorn main:app --reload
+uv run pytest
 ```
 
-API töötab aadressil **http://localhost:8000**  
-Interaktiivne dokumentatsioon: **http://localhost:8000/docs**
+API: **http://localhost:8000**, interactive documentation: **http://localhost:8000/docs**
 
-## Keskkonnamuutujad
+## Environment
 
-`.env` sisaldab ainult serveri seadeid (kõik kohustuslikud, puudumisel käivitus kukub ja loetleb puuduvad):
+`.env` holds only server settings. All of them are required; the API refuses to start and lists what is missing:
 
 ```env
-DATABASE_URL=sqlite:///../data/calmvest.db  # andmebaas (SQLAlchemy URL)
-SESSION_COOKIE_SECURE=false           # true HTTPS-i taga, false HTTP-ga
-IB_TRADING_MODE=paper                 # IBKR režiim, lubatud ainult paper
-AGENT_MAX_TOTAL_EUR=10000             # agendi eelarve ülempiir (UI-s ei saa üle seada)
-AGENT_MAX_MONTHLY_EUR=1000            # agendi kuu ostude ülempiir
-AGENT_MAX_TRADE_EUR=500               # agendi ühe tehingu ülempiir
+DATABASE_URL=sqlite:///../data/calmvest.db  # SQLAlchemy URL
+SESSION_COOKIE_SECURE=false           # true behind HTTPS, false for plain HTTP
+IB_TRADING_MODE=paper                 # paper (DU... accounts) or live (real money, live accounts)
+AGENT_MAX_TOTAL_EUR=10000             # cap for the agent's total budget (the UI cannot set more)
+AGENT_MAX_MONTHLY_EUR=1000            # cap for monthly purchases
+AGENT_MAX_TRADE_EUR=500               # cap for a single order
 ```
 
-Finnhubi ja Anthropicu API võtmed on kasutaja seaded andmebaasis (`user_api_keys`), mitte `.env`-is.
-Puuduva võtme korral vastab võtit vajav endpoint `409 {"code": "api_key_missing", "params": {"provider": ...}}`.
+Finnhub and Anthropic API keys are user settings in the database (`user_api_keys`), not environment variables.
+An endpoint that needs a missing key answers `409 {"code": "api_key_missing", "params": {"provider": ...}}`.
 
-## Kasutajad
+## Users
 
-Esimene ja ainus konto luuakse avalehel (`/auth/setup`). Käsurealt on alternatiiv:
+The first and only account is created on the start page (`/auth/setup`). Command-line alternative:
 
 ```bash
-uv run --env-file ../.env python manage.py create-user <kasutaja>
+uv run --env-file ../.env python manage.py create-user <username>
 ```
 
-Kõik endpointid peale `/`, `/auth/login`, `/auth/logout` ja `/auth/setup` nõuavad sisselogimist (HttpOnly küpsis).
-`/auth/setup` loob esimese ja ainsa kasutaja ainult tühja andmebaasi korral (üks kasutaja paigalduse kohta).
+Every endpoint except `/`, `/auth/login`, `/auth/logout` and `/auth/setup` requires a session (HttpOnly cookie).
+`/auth/setup` creates the first and only user and works only while the database has no users.
 
-Kasutaja keel (`et` või `en`) on `users.language` väljal; `GET /auth/me` tagastab selle ja `PUT /auth/me/language`
-muudab seda. AI vastused (analüüs, uudiste kokkuvõte, turuülevaade, AI soovitus) tulevad kasutaja keeles.
-Kasutajale nähtavad vead tulevad kujul `{"detail": {"code": "...", "params": {...}}}`; teksti koostab UI.
+The user's language (`et` or `en`) is stored in `users.language`; `GET /auth/me` returns it and
+`PUT /auth/me/language` changes it. AI answers come in the user's language. Errors shown to the user have the form
+`{"detail": {"code": "...", "params": {...}}}`; the UI turns them into text.
 
 ## Broker (Interactive Brokers)
 
-Kasutaja ühendab oma IB Gateway UI-s (Seaded → IBKR ühendus, `PUT /broker/connection`, parooliga). Gateway peab
-tagastama täpselt seotud konto, lubatud on ainult paper-kontod (`DU...`). Diagnoosiks käsurealt:
+The user connects their own IB Gateway in the app (Settings → IBKR connection, `PUT /broker/connection`, with
+password). The Gateway must report exactly the connected account, and the account must match `IB_TRADING_MODE`:
+paper mode accepts only `DU...` accounts, live mode only live accounts (`account_mode_mismatch` otherwise).
+For diagnostics:
 
 ```bash
-uv run --env-file ../.env python manage.py ib-check <kasutaja>
-uv run --env-file ../.env python manage.py broker-connect <kasutaja> --host 127.0.0.1 --port 4002 --client-id 1 --account DU1234567
+uv run --env-file ../.env python manage.py ib-check <username>
+uv run --env-file ../.env python manage.py broker-connect <username> --host 127.0.0.1 --port 4002 --client-id 1 --account DU1234567
 ```
 
-## API endpointid
+## Endpoints
 
-### Aktsiad
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/search?q={query}` | Aktsiate otsing (ainult USA) |
-| GET | `/stocks/{ticker}/quote` | Hetke hind |
-| GET | `/stocks/{ticker}/profile` | Ettevõtte profiil |
-| GET | `/stocks/{ticker}/metrics` | Põhinäitajad (P/E, EPS, P/B jne) |
-| GET | `/stocks/{ticker}/dividends` | Dividendide ajalugu |
-| GET | `/stocks/{ticker}/insider` | Insaider tehingud |
-| GET | `/stocks/{ticker}/earnings` | Tulemuste kalender |
-| GET | `/stocks/{ticker}/price-target` | Analüütikute hinnasihid |
-| GET | `/stocks/{ticker}/movement` | AI selgitus päeva hinnaliikumisele |
-| GET | `/stocks/{ticker}/explain-metric` | AI selgitus näitajale |
+### Stocks
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/search?q={query}` | Symbol search (US only) |
+| GET | `/stocks/{ticker}/quote` | Current price |
+| GET | `/stocks/{ticker}/profile` | Company profile |
+| GET | `/stocks/{ticker}/metrics` | Key metrics (P/E, EPS, P/B, …) |
+| GET | `/stocks/{ticker}/dividends` | Dividend history |
+| GET | `/stocks/{ticker}/insider` | Insider transactions |
+| GET | `/stocks/{ticker}/earnings` | Earnings calendar |
+| GET | `/stocks/{ticker}/price-target` | Analyst price targets |
+| GET | `/stocks/{ticker}/movement` | AI explanation of today's price move |
+| GET | `/stocks/{ticker}/explain-metric` | AI explanation of a metric |
+| GET | `/stocks/{ticker}/analysis` | AI analysis card |
+| GET | `/stocks/{ticker}/news` | News with AI summary and sentiment |
 
-### Analüüs
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/analysis/{ticker}` | AI põhjalik aktsia analüüsikaart |
+### Portfolio and metals
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/portfolio` | Positions with current prices |
+| POST | `/portfolio` | Add a position |
+| PUT | `/portfolio/{position_id}` | Update a position |
+| DELETE | `/portfolio/{position_id}` | Delete a position |
+| GET | `/portfolio/analyze` | AI portfolio analysis (values in EUR) |
+| GET | `/portfolio/forex` | EURUSD, GBPUSD, GBPEUR rates |
+| GET | `/metals` | Gold and silver holdings |
+| POST | `/metals` | Add a holding |
+| PUT | `/metals/{metal_id}` | Update a holding |
+| DELETE | `/metals/{metal_id}` | Delete a holding |
+| GET | `/metals/prices` | Gold and silver prices per gram and ounce |
 
-### Uudised
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/news/{ticker}` | Aktsia uudised AI kokkuvõttega |
-| GET | `/news/general` | Üldised turuuudised |
+### Watchlist
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/watchlist` | Watchlist with prices |
+| POST | `/watchlist` | Add a ticker |
+| DELETE | `/watchlist/{ticker}` | Remove a ticker |
+| GET | `/watchlist/dividends` | Dividends of watchlist tickers |
+| GET | `/watchlist/earnings` | Upcoming earnings of watchlist tickers |
+| GET | `/watchlist/news` | News feed of watchlist tickers |
 
-### Portfell
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/portfolio` | Kõik positsioonid hetke hindadega |
-| POST | `/portfolio` | Lisa või uuenda positsioon |
-| DELETE | `/portfolio/{ticker}` | Kustuta positsioon |
-| GET | `/portfolio/analyze` | AI portfelli analüüs |
-| GET | `/portfolio/forex` | Hetke EURUSD kurss |
+### Market and IPO
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/market/indices` | Major indices (S&P 500, Nasdaq, Dow) |
+| GET | `/market/sectors` | Sector overview from sector ETFs |
+| GET | `/market/fear-greed` | Sentiment gauge (VIX, S&P 500 momentum, sector breadth) |
+| GET | `/market/overview` | AI market overview |
+| GET | `/ipo/calendar` | IPO calendar (next 90 days) |
+| GET | `/ipo/describe` | AI IPO description |
 
 ### Broker
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/broker/account` | IBKR konto raha ja positsioonid (404 ühendamata, 503 Gateway ei vasta, 409 vale konto) |
-| GET | `/broker/mode` | Serveri kauplemisrežiim (`paper`) |
-| GET | `/broker/connection` | Oma IBKR ühendus (404 ühendamata) |
-| PUT | `/broker/connection` | Salvesta ühendus (parool, ainult `DU...` konto; logisse) |
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/broker/account` | IBKR cash and positions (404 not connected, 503 Gateway not responding, 409 wrong account) |
+| GET | `/broker/mode` | Server trading mode (`paper` or `live`) |
+| GET | `/broker/connection` | The user's IBKR connection (404 not connected) |
+| PUT | `/broker/connection` | Save the connection (password, account must match the mode; logged) |
 
-### Seaded
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/settings/api-keys` | Finnhubi ja Anthropicu võtme olek (seadistatud, viimased 4 märki, aeg); võtit ei tagastata |
-| PUT | `/settings/api-keys/{provider}` | Salvesta võti (parool; logisse viimased 4 märki) |
-| POST | `/settings/api-keys/{provider}/check` | Proovipäring salvestatud võtmega (204; 404 puudub, 422 vale, 503 ei vasta) |
-| GET | `/settings/agent` | Automaatsed ettepanekud sees/väljas |
-| PUT | `/settings/agent` | Muuda automaatseid ettepanekuid (logisse) |
-| GET | `/settings/audit` | Seadete logi, uusimad ees |
+### Settings
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/settings/api-keys` | Finnhub and Anthropic key status (configured, last 4 characters, time); the key is never returned |
+| PUT | `/settings/api-keys/{provider}` | Save a key (password; the log keeps only the last 4 characters) |
+| POST | `/settings/api-keys/{provider}/check` | Test request with the stored key (204; 404 missing, 422 rejected, 503 not responding) |
+| GET | `/settings/agent` | Automatic proposals on/off |
+| PUT | `/settings/agent` | Change automatic proposals (logged) |
+| GET | `/settings/audit` | Settings log, newest first |
 
 ### Agent
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/agent/settings` | Agendi limiidid, hädapidur ja serveri ülempiirid |
-| PUT | `/agent/settings` | Muuda limiite (tõstmine nõuab parooli; üle `.env` ülempiiri → 422) |
-| POST | `/agent/kill-switch` | Hädapidur sisse (alati) / välja (nõuab parooli) |
-| GET | `/agent/strategy` | Sihtjaotus (USA aktsiad `AAPL`, Xetra `VWCE.DE`; kokku 100 %) ja summa korraga |
-| PUT | `/agent/strategy` | Muuda strateegiat (summa ≤ kehtiv tehingu maksimum; vigane → 422) |
-| POST | `/agent/strategy/suggestions` | AI sihtjaotuse soovitus (Claude Opus 5.5 → IBKR kontroll → Finnhubi taust → valikuline veebiotsing → jaotus) |
-| GET | `/agent/strategy/suggestions/latest` | Viimane AI soovitus |
-| POST | `/agent/strategy/suggestions/{id}/apply` | Võta AI soovitus kasutusse (asendab sihtjaotuse) |
-| POST | `/agent/strategy/suggestions/{id}/discard` | Loobu AI soovitusest |
-| GET | `/agent/proposals` | Oma ettepanekud, uusimad ees (ootel üle 24 h → aegunud) |
-| POST | `/agent/proposals/run` | Tee ettepanek kohe (vajab Gateway't; ootel ettepanek olemas → 409) |
-| POST | `/agent/proposals/{id}/reject` | Lükka ootel ettepanek tagasi |
-| POST | `/agent/proposals/{id}/confirm` | Kinnita: turg lahti (Finnhub), värske hind, risk uuesti → päevane limit-order paper-kontole |
-| GET | `/agent/orders` | Oma orderid, uusimad ees |
-| POST | `/agent/orders/refresh` | Uuenda orderite olekut IBKR-ist |
-| GET | `/agent/audit` | Oma audit-logi, uusimad ees |
+| Method | URL | Description |
+|--------|-----|-------------|
+| GET | `/agent/settings` | Limits, kill switch and server caps |
+| PUT | `/agent/settings` | Change limits (raising needs the password; above the `.env` cap → 422) |
+| POST | `/agent/kill-switch` | Kill switch on (always) / off (needs the password) |
+| GET | `/agent/strategy` | Target allocation (US stocks `AAPL`, Xetra `VWCE.DE`; total 100 %) and amount per proposal |
+| PUT | `/agent/strategy` | Change the strategy (amount ≤ current trade maximum; invalid → 422) |
+| POST | `/agent/strategy/suggestions` | AI target allocation (Claude Opus 5.5 → IBKR check → Finnhub data → optional web search → allocation) |
+| GET | `/agent/strategy/suggestions/latest` | Latest AI suggestion |
+| POST | `/agent/strategy/suggestions/{id}/apply` | Apply the AI suggestion (replaces the allocation) |
+| POST | `/agent/strategy/suggestions/{id}/discard` | Discard the AI suggestion |
+| GET | `/agent/proposals` | Proposals, newest first (pending over 24 h → expired) |
+| POST | `/agent/proposals/run` | Make a proposal now (needs the Gateway; pending proposal exists → 409) |
+| POST | `/agent/proposals/{id}/reject` | Reject a pending proposal |
+| POST | `/agent/proposals/{id}/confirm` | Confirm: market open, fresh price, risk check again → day limit order (live mode: needs the password) |
+| GET | `/agent/orders` | Orders, newest first |
+| POST | `/agent/orders/refresh` | Refresh order status from IBKR |
+| GET | `/agent/audit` | Agent audit log, newest first |
 
-### Jälgimisloend
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/watchlist` | Jälgimisloend hindadega |
-| POST | `/watchlist` | Lisa ticker |
-| DELETE | `/watchlist/{ticker}` | Eemalda ticker |
-
-### Turg
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/market/indices` | Peamised indeksid (S&P 500, Nasdaq, Dow) |
-| GET | `/market/sectors` | Sektoriülevaade (ETF-ide põhjal) |
-| GET | `/market/fear-greed` | Fear & Greed indeks |
-| GET | `/market/overview` | AI turuülevaade |
-
-### IPO
-| Meetod | URL | Kirjeldus |
-|--------|-----|-----------|
-| GET | `/ipo/calendar` | IPO kalender (järgmised 90 päeva) |
-| GET | `/ipo/describe` | AI IPO kirjeldus |
-
-## Projekti struktuur
+## Project layout
 
 ```
 api/
-├── main.py                 # FastAPI rakendus, CORS, globaalsed endpointid
-├── models.py               # Pydantic andmemudelid
+├── main.py                 # FastAPI app, CORS, lifespan (agent scheduler), search and IPO endpoints
+├── models.py               # Pydantic models
+├── db_models.py            # SQLAlchemy tables
+├── manage.py               # CLI: create-user, broker-connect, ib-check
+├── agent_scheduler.py      # Automatic proposals for users who turned them on
+├── alembic/versions/       # Migrations
 ├── routers/
-│   ├── stocks.py           # Aktsia endpointid
-│   ├── portfolio.py        # Portfelli CRUD ja analüüs
-│   ├── watchlist.py        # Jälgimisloendi CRUD
-│   ├── market.py           # Turu ülevaade
-│   ├── news.py             # Uudised
-│   ├── analysis.py         # AI analüüsikaart
-│   ├── broker.py           # IBKR ühendus ja konto
-│   ├── settings.py         # API võtmed, automaatika, seadete logi, ProviderClients sõltuvus
-│   └── agent*.py           # Agent: limiidid, strateegia, ettepanekud, orderid, AI soovitus
+│   ├── auth.py             # Setup, sign-in, sessions, language
+│   ├── stocks.py, analysis.py, news.py, market.py, watchlist.py
+│   ├── portfolio.py, metals.py
+│   ├── broker.py           # IBKR connection and account
+│   ├── settings.py         # API keys, automatic proposals, settings log, ProviderClients dependency
+│   └── agent*.py           # Limits, strategy, proposals, orders, AI suggestion
 └── services/
-    ├── api_keys.py         # Kasutaja võtmetega kliendid (ProviderClients), võtme kontroll
-    ├── finnhub_service.py  # FinnhubService (USA aktsiad)
-    ├── yfinance_service.py # yfinance (Balti aktsiad, ETF-id, forex)
-    └── claude_service.py   # ClaudeService (Anthropic Claude AI)
+    ├── api_keys.py         # Per-user clients (ProviderClients), key check
+    ├── finnhub_service.py  # FinnhubService (US stocks)
+    ├── yfinance_service.py # yfinance (Baltic/Xetra, ETFs, FX), Google News RSS
+    ├── claude_service.py   # ClaudeService (Haiku 5.5, Sonnet 5.5)
+    ├── allocation_ai.py    # AI target allocation (Opus 5.5)
+    ├── ibkr.py             # IB Gateway, trading mode and account checks
+    └── risk.py, proposal.py, pricing.py, …
 ```
 
-## Andmesalvestus
+## Data storage
 
-Andmed on SQLite andmebaasis (`DATABASE_URL`), skeemi haldab Alembic (`alembic/versions/`).
-Tabelid: `users`, `sessions`, `watchlist`, `portfolio`, `metals`, `user_api_keys`, `broker_connections`,
-`settings_audit_log`, `agent_*` — andmetabelid on kasutajapõhised (`user_id`). API võtmed on lihttekstina.
+Data is in SQLite (`DATABASE_URL`); Alembic manages the schema (`alembic/versions/`). Tables: `users`, `sessions`,
+`watchlist`, `portfolio`, `metals`, `user_api_keys`, `broker_connections`, `settings_audit_log`, `agent_*`. All data
+tables belong to a user (`user_id`). API keys are stored as plain text.
 
-## Balti aktsiad
+## Baltic and Xetra tickers
 
-Tickeri formaat: `TSM1T.TL` (Tallinn), `SAB.RG` (Riia), `TEO1L.VS` (Vilnius).
+Ticker format: `TSM1T.TL` (Tallinn), `SAB.RG` (Riga), `TEO1L.VS` (Vilnius), `VWCE.DE` (Xetra, EUR). The suffix
+routes them to yfinance; they need no Finnhub key. The symbol search supports US stocks only.
 
-Balti tickereid (`.TL`, `.RG`, `.VS`) ja Xetra tickereid (`.DE`, EUR) tuvastab laiend — need suunatakse automaatselt yfinance teenusesse. USA aktsiate automaatne otsing Balti tickereid ei toeta.
+## Limitations
 
-## Piirangud
-
-- Hinnagraafik puudub — Finnhub blokeerib tasuta tieris `/stock/candle` endpointi
-- Balti aktsiate earnings, insider ja hinnasihid puuduvad (yfinance ei paku)
-- Hinnad on ~15 min viitajaga (tasuta API)
+- No price chart: Finnhub's free tier blocks `/stock/candle`
+- No earnings, insider transactions or price targets for Baltic stocks (not in yfinance)
+- Prices are delayed by ~15 minutes (free APIs)

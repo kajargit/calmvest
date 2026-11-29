@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from db import get_db
 from db_models import AgentOrder, AgentProposal, BrokerConnection, User
-from models import AgentOrderView, AgentProposalView, SkippedTargetView
-from routers.agent import load_settings, load_strategy, load_targets, write_audit
+from models import AgentOrderView, AgentProposalView, ConfirmProposalRequest, SkippedTargetView
+from routers.agent import load_settings, load_strategy, load_targets, require_password, write_audit
 from routers.auth import current_user
 from routers.broker import open_gateway, user_connection
 from routers.settings import provider_clients
@@ -294,6 +294,7 @@ def _reject_confirmation(db: Session, user: User, proposal: AgentProposal, viola
 @router.post("/{proposal_id}/confirm", response_model=AgentOrderView)
 async def confirm_proposal(
     proposal_id: int,
+    body: ConfirmProposalRequest | None = None,
     connection: BrokerConnection = Depends(user_connection),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
@@ -302,6 +303,8 @@ async def confirm_proposal(
     now = utcnow()
     expire_stale(db, user, now)
     proposal = _own_pending(db, user, proposal_id)
+    if ibkr.trading_mode() == ibkr.LIVE_MODE:
+        require_password(user, body.password if body else None, "password_required_live_order")
     limits = effective_limits(load_settings(db, user), limit_caps())
     if limits.kill_switch:
         _reject_confirmation(db, user, proposal, [message("kill_switch").as_dict()])

@@ -1,5 +1,13 @@
 import anthropic
 from models import NewsItem
+from services.messages import CodedError
+
+FAST_MODEL = "claude-haiku-5-5"
+FAST_EFFORT = "low"
+FAST_MAX_TOKENS = 2048
+ANALYSIS_MODEL = "claude-sonnet-5-5"
+ANALYSIS_EFFORT = "medium"
+ANALYSIS_MAX_TOKENS = 8000
 
 LANGUAGE_NAMES = {"et": "eesti", "en": "inglise"}
 FALLBACK_TEXTS = {
@@ -56,6 +64,15 @@ def _system(language: str) -> list[dict]:
     }]
 
 
+def _text(response) -> str:
+    if response.stop_reason == "refusal":
+        raise CodedError("ai_declined")
+    text = "".join(block.text for block in response.content if block.type == "text")
+    if not text.strip():
+        raise CodedError("ai_incomplete")
+    return text
+
+
 def _code(raw: str, allowed: tuple[str, ...], default: str) -> str:
     value = raw.strip().lower()
     return value if value in allowed else default
@@ -80,8 +97,9 @@ class ClaudeService:
         ])
 
         response = self._client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=512,
+            model=FAST_MODEL,
+            max_tokens=FAST_MAX_TOKENS,
+            output_config={"effort": FAST_EFFORT},
             system=_system(language),
             messages=[{
                 "role": "user",
@@ -98,7 +116,7 @@ class ClaudeService:
             }]
         )
 
-        text = response.content[0].text
+        text = _text(response)
         summary = texts["no_summary"]
         sentiment = DEFAULT_SENTIMENT
 
@@ -118,8 +136,9 @@ class ClaudeService:
         rsi_text = f"RSI: {rsi}" if rsi else "RSI: ei ole saadaval"
 
         response = self._client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=1024,
+            model=ANALYSIS_MODEL,
+            max_tokens=ANALYSIS_MAX_TOKENS,
+            output_config={"effort": ANALYSIS_EFFORT},
             system=_system(language),
             messages=[{
                 "role": "user",
@@ -140,7 +159,7 @@ class ClaudeService:
             }]
         )
 
-        text = response.content[0].text
+        text = _text(response)
         result = {
             "trend": DEFAULT_TREND,
             "sentiment": DEFAULT_SENTIMENT,
@@ -194,8 +213,9 @@ class ClaudeService:
         positions_text = "\n\n".join(sections)
 
         response = self._client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=1024,
+            model=ANALYSIS_MODEL,
+            max_tokens=ANALYSIS_MAX_TOKENS,
+            output_config={"effort": ANALYSIS_EFFORT},
             system=_system(language),
             messages=[{
                 "role": "user",
@@ -218,12 +238,13 @@ class ClaudeService:
             }]
         )
 
-        return {"text": response.content[0].text.strip()}
+        return {"text": _text(response).strip()}
 
     def explain_metric(self, ticker: str, metric: str, value: str, language: str) -> str:
         response = self._client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=200,
+            model=FAST_MODEL,
+            max_tokens=FAST_MAX_TOKENS,
+            output_config={"effort": FAST_EFFORT},
             system=_system(language),
             messages=[{
                 "role": "user",
@@ -234,7 +255,7 @@ class ClaudeService:
     Vasta 2-3 lühikese lausega. Selgita: kas see number on hea/halb/neutraalne, mida see konkreetselt selle ettevõtte kohta ütleb. Ära korda näitaja nime definitsiooni — räägi konkreetselt sellest numbrist."""
             }]
         )
-        return response.content[0].text.strip()
+        return _text(response).strip()
 
     def market_overview(self, indices: list[dict], sectors: list[dict], news: list[dict], language: str) -> str:
         indices_text = "\n".join(
@@ -251,8 +272,9 @@ class ClaudeService:
         ) if news else FALLBACK_TEXTS[language]["no_news"]
 
         response = self._client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=512,
+            model=FAST_MODEL,
+            max_tokens=FAST_MAX_TOKENS,
+            output_config={"effort": FAST_EFFORT},
             system=_system(language),
             messages=[{"role": "user", "content": f"""Koosta lühike turuülevaade tänase päeva kohta järgmiste andmete põhjal.
 
@@ -273,7 +295,7 @@ class ClaudeService:
 
     Ära kasuta pealkirju, kirjuta vabas stiilis nagu analüütik."""}]
         )
-        return response.content[0].text.strip()
+        return _text(response).strip()
 
     def describe_ipo(self, name: str, symbol: str | None, exchange: str | None, language: str) -> str:
         context = f"Ettevõte: {name}"
@@ -283,8 +305,9 @@ class ClaudeService:
             context += f"\nBörs: {exchange}"
 
         response = self._client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=256,
+            model=FAST_MODEL,
+            max_tokens=FAST_MAX_TOKENS,
+            output_config={"effort": FAST_EFFORT},
             system=_system(language),
             messages=[{
                 "role": "user",
@@ -297,7 +320,7 @@ class ClaudeService:
     Kui ettevõtet täpselt ei tunne, ütle ausalt et detailne info puudub, aga anna üldine kontekst nime põhjal."""
             }]
         )
-        return response.content[0].text.strip()
+        return _text(response).strip()
 
     def explain_movement(self, ticker: str, change_percent: float, news_items: list[NewsItem], language: str) -> str:
         direction = "tõusnud" if change_percent >= 0 else "langenud"
@@ -307,8 +330,9 @@ class ClaudeService:
         ]) if news_items else FALLBACK_TEXTS[language]["no_news"]
 
         response = self._client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=256,
+            model=FAST_MODEL,
+            max_tokens=FAST_MAX_TOKENS,
+            output_config={"effort": FAST_EFFORT},
             system=_system(language),
             messages=[{
                 "role": "user",
@@ -320,4 +344,4 @@ class ClaudeService:
     {news_text}"""
             }]
         )
-        return response.content[0].text.strip()
+        return _text(response).strip()

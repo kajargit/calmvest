@@ -1,6 +1,14 @@
 import os
 
-os.environ.setdefault("SESSION_COOKIE_SECURE", "false")
+for name, value in {
+    "SESSION_COOKIE_SECURE": "false",
+    "DATABASE_URL": "sqlite://",
+    "IB_TRADING_MODE": "paper",
+    "AGENT_MAX_TOTAL_EUR": "10000",
+    "AGENT_MAX_MONTHLY_EUR": "1000",
+    "AGENT_MAX_TRADE_EUR": "500",
+}.items():
+    os.environ.setdefault(name, value)
 
 import pytest
 from fastapi import FastAPI

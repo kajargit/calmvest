@@ -170,12 +170,39 @@ def test_put_without_valid_password_is_rejected(make_client, password, code):
     assert _broker_audit(client) == []
 
 
+LIVE_CONNECTION = {**CONNECTION, "port": 4001, "account_id": "U1234567"}
+
+
 def test_put_non_paper_account_is_rejected(make_client):
     client = _clients(make_client)
-    response = _put(client, {**CONNECTION, "account_id": "U1234567"})
+    response = _put(client, LIVE_CONNECTION)
     assert response.status_code == 422
-    assert response.json()["detail"]["code"] == "paper_account_required"
+    assert response.json()["detail"] == {"code": "account_mode_mismatch", "params": {"mode": "paper"}}
     assert client.get("/broker/connection").status_code == 404
+
+
+def test_live_mode_accepts_live_account(make_client, monkeypatch):
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
+    client = _clients(make_client)
+    assert _put(client, LIVE_CONNECTION).status_code == 200
+    assert client.get("/broker/connection").json() == LIVE_CONNECTION
+
+
+def test_live_mode_rejects_paper_account(make_client, monkeypatch):
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
+    client = _clients(make_client)
+    response = _put(client)
+    assert response.status_code == 422
+    assert response.json()["detail"] == {"code": "account_mode_mismatch", "params": {"mode": "live"}}
+    assert client.get("/broker/connection").status_code == 404
+
+
+def test_account_of_other_mode_is_409(make_client, connect_alice, monkeypatch):
+    _raise_on_connect(monkeypatch, ibkr.AccountModeMismatchError("mismatch"))
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
+    response = make_client(broker.router, username="alice").get("/broker/account")
+    assert response.status_code == 409
+    assert response.json()["detail"] == {"code": "account_mode_mismatch", "params": {"mode": "live"}}
 
 
 @pytest.mark.parametrize("field, value", [
@@ -200,6 +227,12 @@ def test_mode_is_reported_without_connection(make_client):
     response = make_client(broker.router, username="alice").get("/broker/mode")
     assert response.status_code == 200
     assert response.json() == {"mode": "paper"}
+
+
+def test_mode_reports_live(make_client, monkeypatch):
+    monkeypatch.setenv("IB_TRADING_MODE", "live")
+    response = make_client(broker.router, username="alice").get("/broker/mode")
+    assert response.json() == {"mode": "live"}
 
 
 def test_mode_requires_login(make_client):

@@ -13,6 +13,7 @@ from services import markets
 PAPER_ACCOUNT_PREFIX = "DU"
 PAPER_MODE = "paper"
 LIVE_MODE = "live"
+TRADING_MODES = (PAPER_MODE, LIVE_MODE)
 CONNECT_TIMEOUT_SECONDS = 10
 ORDER_REF_PREFIX = "calmvest-"
 ORDER_ACK_TIMEOUT_SECONDS = 5.0
@@ -23,6 +24,10 @@ REJECT_REASON_TIMEOUT_SECONDS = 2.0
 
 
 class AccountMismatchError(RuntimeError):
+    pass
+
+
+class AccountModeMismatchError(RuntimeError):
     pass
 
 
@@ -68,20 +73,26 @@ def trading_mode() -> str:
     mode = os.environ.get("IB_TRADING_MODE")
     if not mode:
         raise RuntimeError("IB_TRADING_MODE environment variable is not set")
-    if mode == LIVE_MODE:
-        raise RuntimeError("IB_TRADING_MODE=live is not allowed yet")
-    if mode != PAPER_MODE:
-        raise RuntimeError(f"IB_TRADING_MODE must be '{PAPER_MODE}', got {mode!r}")
+    if mode not in TRADING_MODES:
+        raise RuntimeError(f"IB_TRADING_MODE must be '{PAPER_MODE}' or '{LIVE_MODE}', got {mode!r}")
     return mode
 
 
-def require_paper_account_id(account_id: str) -> None:
-    if not account_id.startswith(PAPER_ACCOUNT_PREFIX):
-        raise RuntimeError(f"Only paper accounts ({PAPER_ACCOUNT_PREFIX}...) are allowed")
+def is_paper_account(account_id: str) -> bool:
+    return account_id.startswith(PAPER_ACCOUNT_PREFIX)
+
+
+def require_account_for_mode(account_id: str) -> None:
+    mode = trading_mode()
+    if is_paper_account(account_id) != (mode == PAPER_MODE):
+        raise AccountModeMismatchError(
+            f"Account {account_id!r} does not match IB_TRADING_MODE={mode}: "
+            f"paper mode needs a {PAPER_ACCOUNT_PREFIX}... account, live mode a live account"
+        )
 
 
 def require_expected_accounts(accounts: list[str], expected: str) -> None:
-    require_paper_account_id(expected)
+    require_account_for_mode(expected)
     if accounts != [expected]:
         raise AccountMismatchError("IB Gateway is logged in to a different account than configured, refusing to continue")
 
@@ -91,12 +102,6 @@ def _connect_args(connection: BrokerConnection) -> dict:
         "host": connection.host, "port": connection.port, "clientId": connection.client_id,
         "timeout": CONNECT_TIMEOUT_SECONDS, "readonly": True, "raiseSyncErrors": True,
     }
-
-
-def require_paper_trading(connection: BrokerConnection) -> None:
-    if trading_mode() != PAPER_MODE:
-        raise RuntimeError("Orders are allowed only in paper mode")
-    require_paper_account_id(connection.account_id)
 
 
 def _verify_connected(ib: IB, connection: BrokerConnection) -> IB:
@@ -109,21 +114,21 @@ def _verify_connected(ib: IB, connection: BrokerConnection) -> IB:
 
 
 def connect(connection: BrokerConnection) -> IB:
-    trading_mode()
+    require_account_for_mode(connection.account_id)
     ib = IB()
     ib.connect(**_connect_args(connection))
     return _verify_connected(ib, connection)
 
 
 async def connect_async(connection: BrokerConnection) -> IB:
-    trading_mode()
+    require_account_for_mode(connection.account_id)
     ib = IB()
     await ib.connectAsync(**_connect_args(connection))
     return _verify_connected(ib, connection)
 
 
 async def connect_trading_async(connection: BrokerConnection) -> IB:
-    require_paper_trading(connection)
+    require_account_for_mode(connection.account_id)
     ib = IB()
     await ib.connectAsync(**{**_connect_args(connection), "readonly": False})
     return _verify_connected(ib, connection)
@@ -214,7 +219,7 @@ def order_state(trade: Trade) -> IbOrderState:
 async def place_limit_buy(
     ib: IB, connection: BrokerConnection, symbol: str, primary_exchange: str, quantity: int, limit_price: float, order_ref: str,
 ) -> tuple[int, IbOrderState]:
-    require_paper_trading(connection)
+    require_account_for_mode(connection.account_id)
     currency = markets.market_for(symbol).currency
     [contract] = await ib.qualifyContractsAsync(
         Stock(markets.ib_symbol(symbol), "SMART", currency, primaryExchange=primary_exchange),
