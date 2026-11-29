@@ -1,6 +1,9 @@
 const et = {
   title: 'Minu portfell',
-  description: 'Sinu investeeringud ja IBKR konto ühes kohas: väärtus, tootlus ja jaotus.',
+  description: 'Käsitsi lisatud investeeringud ja IBKR konto ühes kohas: väärtus, tootlus ja jaotus.',
+  manualTitle: 'Käsitsi lisatud',
+  manualIntro: 'Investeeringud väljaspool IBKR-i (nt LHV, Lightyear, füüsiline kuld). Sisestad ja uuendad need ise, IBKR-iga need ei sünkroniseeru.',
+  brokerIntro: 'Loetakse automaatselt IB Gateway\'st. Siin muuta ei saa, muudatused tee IBKR-is või agendi kaudu.',
   total: 'Kogu portfell',
   invested: 'Investeeritud',
   pnl: 'Kasum / kahjum',
@@ -52,7 +55,10 @@ const et = {
 
 const en: typeof et = {
   title: 'My portfolio',
-  description: 'Your investments and IBKR account in one place: value, return and allocation.',
+  description: 'Manually added investments and your IBKR account in one place: value, return and allocation.',
+  manualTitle: 'Added manually',
+  manualIntro: 'Investments outside IBKR (e.g. other brokers, physical gold). You enter and update them yourself; they are not synced with IBKR.',
+  brokerIntro: 'Read automatically from IB Gateway. It cannot be edited here; make changes in IBKR or through the agent.',
   total: 'Total portfolio',
   invested: 'Invested',
   pnl: 'Profit / loss',

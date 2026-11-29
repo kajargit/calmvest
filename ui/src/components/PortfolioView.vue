@@ -302,6 +302,10 @@ function sym(currency: string) { return currency === 'EUR' ? '€' : currency ==
     </div>
 
     <div class="panel">
+      <div class="portfolio-panel-head">
+        <h3 class="panel-title">{{ t('portfolio.manualTitle') }}</h3>
+        <p class="portfolio-panel-intro">{{ t('portfolio.manualIntro') }}</p>
+      </div>
       <div v-if="loading" class="loading">{{ t('shared.loading') }}</div>
       <template v-else>
 
@@ -503,78 +507,80 @@ function sym(currency: string) { return currency === 'EUR' ? '€' : currency ==
             <p v-if="metalPrices" class="metal-ref-price">{{ refPrice() }}</p>
           </div>
         </div>
+      </template>
+    </div>
 
-        <div v-if="brokerState !== 'none'" class="ibkr-section">
-          <div class="ibkr-section-head">
-            <h4 class="portfolio-form-title metals-section-title">{{ t('portfolio.brokerTitle') }}</h4>
-            <TradingModeBadge v-if="broker" :mode="broker.mode" />
-            <span v-if="brokerState === 'loading'" class="status-pill status-pill--pending"><span class="status-pill-dot"></span>{{ t('portfolio.connecting') }}</span>
-            <span v-else-if="brokerState === 'ok'" class="status-pill status-pill--ok"><span class="status-pill-dot"></span>{{ t('portfolio.connected') }}</span>
-            <span v-else class="status-pill status-pill--error"><span class="status-pill-dot"></span>{{ t('portfolio.notResponding') }}</span>
-            <span v-if="broker" class="ibkr-account">{{ t('portfolio.account', { account: broker.account }) }}</span>
-          </div>
-
-          <div v-if="brokerState === 'loading'" class="dash-skeleton" role="status" :aria-label="t('shared.loading')">
-            <span class="dash-skeleton-line"></span><span class="dash-skeleton-line"></span>
-          </div>
-          <p v-else-if="brokerState === 'unavailable'" class="error-text">
-            {{ t('portfolio.gatewayDown') }}
-            <button class="dash-link ibkr-retry" @click="loadBroker">{{ t('portfolio.retry') }}</button>
-          </p>
-          <template v-else-if="broker && brokerTotals">
-            <div class="section-summary">
-              <div class="portfolio-stat">
-                <span class="portfolio-stat-label">{{ t('portfolio.value') }}</span>
-                <span class="portfolio-stat-val">{{ brokerTotals.value !== null ? sym(displayCurrency) + fmt(brokerTotals.value) : '–' }}</span>
-                <span v-if="brokerTotals.missing" class="portfolio-stat-note">{{ missingNote(brokerTotals.missing) }}</span>
-              </div>
-              <div class="portfolio-stat">
-                <span class="portfolio-stat-label">{{ t('portfolio.cash') }}</span>
-                <span class="portfolio-stat-val">{{ brokerCash !== null ? sym(displayCurrency) + fmt(brokerCash) : '–' }}</span>
-              </div>
-              <div class="portfolio-stat">
-                <span class="portfolio-stat-label">{{ t('portfolio.pnl') }}</span>
-                <span v-if="brokerPnl !== null" :class="['portfolio-stat-val', 'portfolio-pnl', pnlClass(brokerPnl)]">
-                  {{ brokerPnl >= 0 ? '+' : '' }}{{ sym(displayCurrency) }}{{ fmt(Math.abs(brokerPnl)) }}
-                </span>
-                <span v-else class="portfolio-stat-val">–</span>
-              </div>
-            </div>
-            <p v-if="!broker.positions.length" class="empty-insider">{{ t('portfolio.noPositions') }}</p>
-            <table v-else class="insider-table portfolio-table">
-              <thead>
-                <tr>
-                  <th>Ticker</th>
-                  <th>{{ t('portfolio.amount') }}</th>
-                  <th>{{ t('portfolio.avgPrice') }}</th>
-                  <th>{{ t('portfolio.marketPrice') }}</th>
-                  <th>{{ t('portfolio.value') }}</th>
-                  <th>P&amp;L</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="pos in broker.positions" :key="`${pos.symbol}-${pos.sec_type}`">
-                  <td><strong>{{ pos.symbol }}</strong></td>
-                  <td>{{ pos.quantity }}</td>
-                  <td>{{ sym(pos.currency) }}{{ fmt(pos.avg_cost) }}</td>
-                  <td>
-                    <template v-if="pos.market_price !== null">{{ sym(pos.currency) }}{{ fmt(pos.market_price) }}</template>
-                    <span v-else class="price-missing" :title="t('portfolio.priceMissing')">–</span>
-                  </td>
-                  <td>
-                    <template v-if="pos.market_value !== null">{{ sym(pos.currency) }}{{ fmt(pos.market_value) }}</template>
-                    <span v-else class="price-missing" :title="t('portfolio.priceMissing')">–</span>
-                  </td>
-                  <td :class="pnlClass(pos.unrealized_pnl)">
-                    <template v-if="pos.unrealized_pnl !== null">{{ pos.unrealized_pnl >= 0 ? '+' : '' }}{{ sym(pos.currency) }}{{ fmt(Math.abs(pos.unrealized_pnl)) }}</template>
-                    <span v-else class="price-missing" :title="t('portfolio.priceMissing')">–</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </template>
+    <div v-if="brokerState !== 'none'" class="panel portfolio-broker-panel">
+      <div class="portfolio-panel-head">
+        <div class="ibkr-section-head">
+          <h3 class="panel-title">{{ t('portfolio.brokerTitle') }}</h3>
+          <TradingModeBadge v-if="broker" :mode="broker.mode" />
+          <span v-if="brokerState === 'loading'" class="status-pill status-pill--pending"><span class="status-pill-dot"></span>{{ t('portfolio.connecting') }}</span>
+          <span v-else-if="brokerState === 'ok'" class="status-pill status-pill--ok"><span class="status-pill-dot"></span>{{ t('portfolio.connected') }}</span>
+          <span v-else class="status-pill status-pill--error"><span class="status-pill-dot"></span>{{ t('portfolio.notResponding') }}</span>
+          <span v-if="broker" class="ibkr-account">{{ t('portfolio.account', { account: broker.account }) }}</span>
         </div>
+        <p class="portfolio-panel-intro">{{ t('portfolio.brokerIntro') }}</p>
+      </div>
 
+      <div v-if="brokerState === 'loading'" class="dash-skeleton" role="status" :aria-label="t('shared.loading')">
+        <span class="dash-skeleton-line"></span><span class="dash-skeleton-line"></span>
+      </div>
+      <p v-else-if="brokerState === 'unavailable'" class="error-text">
+        {{ t('portfolio.gatewayDown') }}
+        <button class="dash-link ibkr-retry" @click="loadBroker">{{ t('portfolio.retry') }}</button>
+      </p>
+      <template v-else-if="broker && brokerTotals">
+        <div class="section-summary">
+          <div class="portfolio-stat">
+            <span class="portfolio-stat-label">{{ t('portfolio.value') }}</span>
+            <span class="portfolio-stat-val">{{ brokerTotals.value !== null ? sym(displayCurrency) + fmt(brokerTotals.value) : '–' }}</span>
+            <span v-if="brokerTotals.missing" class="portfolio-stat-note">{{ missingNote(brokerTotals.missing) }}</span>
+          </div>
+          <div class="portfolio-stat">
+            <span class="portfolio-stat-label">{{ t('portfolio.cash') }}</span>
+            <span class="portfolio-stat-val">{{ brokerCash !== null ? sym(displayCurrency) + fmt(brokerCash) : '–' }}</span>
+          </div>
+          <div class="portfolio-stat">
+            <span class="portfolio-stat-label">{{ t('portfolio.pnl') }}</span>
+            <span v-if="brokerPnl !== null" :class="['portfolio-stat-val', 'portfolio-pnl', pnlClass(brokerPnl)]">
+              {{ brokerPnl >= 0 ? '+' : '' }}{{ sym(displayCurrency) }}{{ fmt(Math.abs(brokerPnl)) }}
+            </span>
+            <span v-else class="portfolio-stat-val">–</span>
+          </div>
+        </div>
+        <p v-if="!broker.positions.length" class="empty-insider">{{ t('portfolio.noPositions') }}</p>
+        <table v-else class="insider-table portfolio-table">
+          <thead>
+            <tr>
+              <th>Ticker</th>
+              <th>{{ t('portfolio.amount') }}</th>
+              <th>{{ t('portfolio.avgPrice') }}</th>
+              <th>{{ t('portfolio.marketPrice') }}</th>
+              <th>{{ t('portfolio.value') }}</th>
+              <th>P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="pos in broker.positions" :key="`${pos.symbol}-${pos.sec_type}`">
+              <td><strong>{{ pos.symbol }}</strong></td>
+              <td>{{ pos.quantity }}</td>
+              <td>{{ sym(pos.currency) }}{{ fmt(pos.avg_cost) }}</td>
+              <td>
+                <template v-if="pos.market_price !== null">{{ sym(pos.currency) }}{{ fmt(pos.market_price) }}</template>
+                <span v-else class="price-missing" :title="t('portfolio.priceMissing')">–</span>
+              </td>
+              <td>
+                <template v-if="pos.market_value !== null">{{ sym(pos.currency) }}{{ fmt(pos.market_value) }}</template>
+                <span v-else class="price-missing" :title="t('portfolio.priceMissing')">–</span>
+              </td>
+              <td :class="pnlClass(pos.unrealized_pnl)">
+                <template v-if="pos.unrealized_pnl !== null">{{ pos.unrealized_pnl >= 0 ? '+' : '' }}{{ sym(pos.currency) }}{{ fmt(Math.abs(pos.unrealized_pnl)) }}</template>
+                <span v-else class="price-missing" :title="t('portfolio.priceMissing')">–</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </template>
     </div>
   </div>

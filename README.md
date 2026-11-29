@@ -1,12 +1,19 @@
 # Calmvest
 
 A self-hosted personal investment assistant: stock data, AI analysis, portfolio tracking, a beginner’s investing
-guide and an optional investment agent for an Interactive Brokers **paper** account. The UI is in English and
-Estonian.
+guide and an optional investment agent for an Interactive Brokers account (**paper** by default). The UI is in
+English and Estonian.
 
-> **Not investment advice.** Calmvest shows general information and AI-generated analysis. It does not give
-> personal investment advice and comes without any warranty. The investment agent only works with an Interactive
-> Brokers paper (simulated) account; live trading is disabled in the code.
+> **Disclaimer.** Calmvest is a personal hobby project and a tool for your own research, not a financial service.
+> The author is not a licensed financial adviser, and nothing in the app or this repository is investment, tax or
+> legal advice. Market data can be delayed or wrong, and AI-generated text can be inaccurate or incomplete. You alone
+> are responsible for your investment decisions and for any order you confirm, including orders proposed by the
+> investment agent. The software is provided "as is", without warranty of any kind; the author is not liable for any
+> losses or damages arising from its use (see sections 15–16 of the [license](LICENSE)). Investing involves risk,
+> including the loss of capital. The investment agent uses an Interactive Brokers paper (simulated) account by
+> default; live trading with real money only runs when you set `IB_TRADING_MODE=live` yourself.
+
+![Calmvest dashboard](docs/screenshot.png)
 
 ## Features
 
@@ -30,7 +37,7 @@ Estonian.
   billed by Anthropic for usage
 
 Both keys are entered in the app (**Settings**), not in a file. Baltic and Xetra tickers work without a Finnhub key.
-- Optional, for the agent: an Interactive Brokers account with a paper trading account and
+- Optional, for the agent: an Interactive Brokers account (a paper trading account to start with) and
   [IB Gateway](https://www.interactivebrokers.com/en/trading/ibgateway-stable.php)
 
 ## Quick start
@@ -70,7 +77,7 @@ value is required: the API refuses to start and lists everything that is missing
 | Variable | Docker default | Meaning |
 |---|---|---|
 | `SESSION_COOKIE_SECURE` | `false` | `true` when served over HTTPS, `false` for `http://localhost` |
-| `IB_TRADING_MODE` | `paper` | Only `paper` is allowed |
+| `IB_TRADING_MODE` | `paper` | `paper` (simulated, `DU…` accounts) or `live` (real money, live accounts only) |
 | `AGENT_MAX_TOTAL_EUR` | `10000` | Server cap for the agent’s total budget |
 | `AGENT_MAX_MONTHLY_EUR` | `1000` | Server cap for monthly purchases |
 | `AGENT_MAX_TRADE_EUR` | `500` | Server cap for a single order |
@@ -98,9 +105,19 @@ nothing is sent to IBKR until you press **Confirm and send order**.
    (development without Docker), port `4002`, client ID `1`, your `DU…` account ID. **Save and check** asks for
    your password and then tests the connection; the status shows *Connected*, *Not responding* or *Wrong account*.
 5. Open **Agent → Limits**, set the limits and release the kill switch, then choose a target allocation in
-   **Agent → Strategy**.
+   **Agent → Strategy**. **Stop agent** at the top of the Agent view turns the kill switch on at any time.
 6. Optional: turn on **Settings → Automatic proposals**. The agent then makes a proposal every 7 days while a
    market is open. It is off by default, and every order still needs your confirmation.
+
+**Live trading (real money).** Start with paper and switch only when you trust the setup:
+
+1. Set `IB_TRADING_MODE=live` in `.env` and restart (`docker compose up -d`).
+2. Log in to IB Gateway with **Live Trading**; the default socket port is **4001**.
+3. In **Settings → IBKR connection** save your live account ID (starts with `U`) and port `4001`.
+
+The mode and the account must match: paper mode accepts only `DU…` accounts, live mode only live accounts, and
+the agent refuses to connect otherwise. In live mode the badge shows **LIVE · REAL MONEY**, and confirming an order
+asks for your password. Limits, the kill switch and the server caps work the same way in both modes.
 
 Markets: funds as UCITS ETFs on Xetra in EUR (for example `VWCE.DE`) and single US stocks in USD. EU retail
 investors cannot buy US-registered ETFs (KID/PRIIPs rule), so the agent blocks them.
@@ -151,7 +168,7 @@ cp .env.example .env            # Windows cmd: copy .env.example .env
 cd api
 uv run --env-file ../.env alembic upgrade head
 uv run --env-file ../.env uvicorn main:app --reload      # http://localhost:8000
-uv run --env-file ../.env pytest                          # tests
+uv run pytest                                             # tests (no .env needed)
 
 cd ../ui
 npm install
@@ -179,18 +196,60 @@ data/             SQLite database (created on first start, not in git)
 
 ## Data sources and limitations
 
-- **Finnhub** — US stocks: price, profile, metrics, news, insider transactions, earnings, IPO calendar
-- **yfinance** — Baltic (`.TL`, `.RG`, `.VS`) and Xetra (`.DE`) tickers, analyst targets, sector ETFs, Fear & Greed
-- **Claude (Anthropic)** — all AI features
-- No price charts (Finnhub free tier), prices delayed by ~15 minutes, limited data for Baltic stocks
+| Source | Used for | Key |
+|---|---|---|
+| [Finnhub](https://finnhub.io) | US stocks: price, profile, metrics, news, insider transactions, earnings, IPO calendar, analyst recommendations | your own (free tier) |
+| [yfinance](https://github.com/ranaroussi/yfinance) (Yahoo Finance data) | Baltic (`.TL`, `.RG`, `.VS`) and Xetra (`.DE`) tickers, analyst price targets, sector ETFs, exchange rates, gold and silver prices, VIX and S&P 500 for the sentiment gauge | none |
+| [Google News](https://news.google.com) RSS | Additional news headlines for Baltic and Xetra tickers | none |
+| [Claude](https://www.anthropic.com/claude) by Anthropic | All AI features (see below) | your own (paid) |
+| [Interactive Brokers](https://www.interactivebrokers.com) via IB Gateway | Agent: account, positions, contract details, orders | your own paper (or live) account |
+
+AI models (Claude API):
+
+| Feature | Model | Effort |
+|---|---|---|
+| News summary, metric and IPO explanations, “Why is it moving?”, market overview | Claude Haiku 5.5 | low |
+| Stock analysis card, portfolio analysis | Claude Sonnet 5.5 | medium |
+| Agent: AI target allocation (with optional web search) | Claude Opus 5.5 | medium / high |
+
+The AI target allocation is the most expensive call; the other features cost a fraction of a cent to a few cents
+per request. Check current prices on [anthropic.com/pricing](https://www.anthropic.com/pricing).
+
+Limitations:
+
+- The **sentiment gauge** (“Fear & Greed”) is calculated by Calmvest from VIX (40 %), the S&P 500 against its
+  50-day average (35 %) and how many sector ETFs are up (25 %); it is not the CNN Fear & Greed Index.
+- yfinance is an unofficial library for Yahoo Finance data and can break when Yahoo changes its site.
+- No price charts (Finnhub free tier), prices delayed by ~15 minutes, limited data for Baltic stocks.
+
+## Third-party services
+
+Calmvest is an independent project and is not affiliated with, endorsed by or sponsored by Finnhub, Yahoo, Google,
+Anthropic or Interactive Brokers. Their names are used only to describe which services the app connects to. You are
+responsible for following the terms of each service you use with your own keys and accounts; Yahoo Finance data via
+yfinance is intended for personal use.
+
+## License
+
+Calmvest is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a
+network service for others, you must make your source code available to its users.
 
 ---
 
 ## Eesti keeles
 
 Calmvest on isehostitav investeerimisabi: aktsiaandmed, AI analüüs, portfell, algaja investori õpik ja valikuline
-investeerimisagent Interactive Brokersi **paper**-kontole. Kasutajaliides on eesti ja inglise keeles.
-See ei ole investeerimisnõu.
+investeerimisagent Interactive Brokersi kontole (vaikimisi **paper**). Kasutajaliides on eesti ja inglise keeles.
+
+> **Lahtiütlus.** Calmvest on isiklik hobiprojekt ja abivahend, mitte finantsteenus. Autor ei ole
+> investeerimisnõustaja ning rakendus ei anna investeerimis-, maksu- ega õigusnõu. Andmed võivad olla hilinenud või
+> vigased. AI vastused ei pruugi olla 100% õiged: need võivad sisaldada vigu, puudusi või väljamõeldud fakte, nii et
+> kontrolli olulist infot ise. Investeerimisotsuste ja kinnitatud orderite eest vastutad sina. Tarkvara antakse
+> „nagu on“, ilma garantiita; autor ei vastuta kasutamisest tekkinud kahju eest. Investeerimisega kaasneb risk,
+> sh raha kaotamise risk.
+
+Litsents: GNU AGPL v3.0 (`LICENSE`). Projekt ei ole seotud Finnhubi, Yahoo, Google'i, Anthropicu ega
+Interactive Brokersiga.
 
 **Kiire algus**
 
@@ -201,3 +260,7 @@ See ei ole investeerimisnõu.
 
 Agendi jaoks seadista IB Gateway (**IB API**, Paper Trading, Read-Only API maha, port 4002) ja ühenda konto
 vaates **Seaded → IBKR ühendus**. Täpsemalt jaotises *Investment agent*, serveri seaded jaotises *Configuration*.
+
+Päris rahaga kauplemiseks pane `.env` faili `IB_TRADING_MODE=live`, logi Gatewaysse sisse **Live Trading** valikuga
+(port 4001) ja salvesta seadetes päris konto ID (algab `U`-ga). Režiim ja konto peavad klappima. Live-režiimis näitab
+märk **LIVE · PÄRIS RAHA** ja orderi kinnitamine küsib parooli. Kasuta omal vastutusel.

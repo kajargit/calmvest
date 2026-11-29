@@ -9,6 +9,7 @@ services:
     environment:
       - DATABASE_URL=sqlite:////data/calmvest.db
       - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
+      # paper (simulated, DU... accounts) or live (real money, live accounts)
       - IB_TRADING_MODE=${IB_TRADING_MODE:-paper}
       - AGENT_MAX_TOTAL_EUR=${AGENT_MAX_TOTAL_EUR:-10000}
       - AGENT_MAX_MONTHLY_EUR=${AGENT_MAX_MONTHLY_EUR:-1000}
