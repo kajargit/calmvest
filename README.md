@@ -43,7 +43,7 @@ Both keys are entered in the app (**Settings**), not in a file. Baltic and Xetra
 ## Quick start
 
 ```bash
-git clone <repository-url> calmvest
+git clone https://github.com/kajargit/calmvest.git
 cd calmvest
 docker compose up -d --build
 ```
@@ -252,7 +252,7 @@ Interactive Brokersiga.
 
 **Kiire algus**
 
-1. `git clone <repository-url> calmvest && cd calmvest`
+1. `git clone https://github.com/kajargit/calmvest.git && cd calmvest`
 2. `docker compose up -d --build` (`.env` faili pole vaja)
 3. Ava <http://localhost:3000> ja loo konto. Paigalduse kohta on üks kasutaja.
 4. Avaneb **Seaded**: lisa Finnhubi (tasuta) ja Anthropicu (tasuline) API võti. Võtmed hoitakse andmebaasis.
